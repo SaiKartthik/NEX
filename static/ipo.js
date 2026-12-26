@@ -25,6 +25,7 @@ function renderIpos() {
   ipoEl('ipo-empty').hidden=rows.length>0;
   ipoEl('ipo-empty').textContent=!data?.available?'IPO data is unavailable. Refresh or import the NSE CSV below.':query?'No IPOs match your search.':ipoTab==='pending'?'No issues with unconfirmed dates in this snapshot.':`No ${ipoTab} IPOs in the available snapshot.`;
   ipoEl('ipo-updated').textContent=data?.fetchedAt ? `${data.imported?'CSV imported':'Data retrieved'}: ${new Intl.DateTimeFormat('en-IN',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Kolkata'}).format(new Date(data.fetchedAt))} IST` : 'No successful retrieval yet';
+  dataStatus('ipo-notice','https://www.nseindia.in/market-data/all-upcoming-issues-ipo',data?.fetchedAt,data?.warnings?.join(' ')|| (data?.imported?'Imported CSV; updates require a new import':'Current and upcoming issue feeds'),Boolean(data?.warnings?.length||data?.imported||data?.fetchedAt&&ageStale(data.fetchedAt)));
   ipoEl('ipo-date').textContent=data?.tradingDate?`Status as of ${ipoDate(data.tradingDate)} · IST`:'Dates use Indian Standard Time';
   ipoEl('ipo-result-count').textContent=`${rows.length} issues shown`;
   if(data)ipoNotice(data.warnings?.length?data.warnings.join(' ')+' You can import the NSE CSV below.':data.imported?'NSE CSV imported. Issue status is based on its opening and closing dates.':`NSE snapshot loaded.${data.cached?' Refresh is limited to once a minute.':''}`,Boolean(data.warnings?.length));

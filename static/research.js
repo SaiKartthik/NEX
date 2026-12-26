@@ -14,6 +14,7 @@ function renderResearch(data){
   const fetched=new Intl.DateTimeFormat('en-IN',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Kolkata'}).format(new Date(data.fetchedAt));
   rEl('research-provenance').textContent=`${data.symbol} · Source quote: ${data.asOf||'not supplied'} · Retrieved ${fetched} IST`;
   rEl('research-source').href=data.source;
+  dataStatus('research-notice',data.source,data.fetchedAt,data.warnings?.join(' ')||`Source quote: ${data.asOf||'date unavailable'}`,Boolean(data.warnings?.length||ageStale(data.fetchedAt)));
   rEl('research-cap').textContent=rValue(data.marketCap);
   rEl('research-basis').textContent=data.financialBasis+' financials · source snapshot';
   rEl('research-score').textContent=data.score.value==null?'Not available':data.score.value+' / 100';

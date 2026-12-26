@@ -248,7 +248,7 @@ def latest_deals(symbol):
                 path.write_text(json.dumps(payload), encoding='utf-8')
             except (OSError, ValueError):
                 payload = saved
-                warning = 'NSE deals feed unavailable.' + (' Showing saved session.' if saved else '')
+                warning = 'NSE deals feed unavailable.' + (' Showing saved session from the last successful retrieval.' if saved else '')
     rows = []
     for kind, key in [('Bulk', 'BULK_DEALS_DATA'), ('Block', 'BLOCK_DEALS_DATA')]:
         for row in (payload or {}).get(key, []):

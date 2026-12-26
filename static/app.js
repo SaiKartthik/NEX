@@ -6,6 +6,13 @@ const money = n => n == null ? '—' : '₹' + fmt.format(n);
 const pct = n => n == null ? '—' : (n >= 0 ? '+' : '') + fmt.format(n) + '%';
 function amount(value) { const m = String(value).replaceAll(',', '').trim().match(/^([\d.]+)\s*(Cr|L|K)?$/i); return m ? Number(m[1]) * ({cr:1e7,l:1e5,k:1e3}[m[2]?.toLowerCase()] || 1) : null; }
 function message(text, error = false) { $('notice').textContent = text; $('notice').classList.toggle('error', error); }
+function ageStale(when, hours=24) { return !when || !Number.isFinite(Date.parse(when)) || Date.now()-Date.parse(when)>hours*3600000; }
+function dataStatus(anchor, source, fetchedAt, detail, stale=false) {
+  let box=document.getElementById(anchor+'-data-status');
+  if(!box){box=document.createElement('div');box.id=anchor+'-data-status';box.className='data-status';document.getElementById(anchor).after(box);}
+  const date=fetchedAt && !Number.isNaN(Date.parse(fetchedAt)) ? new Intl.DateTimeFormat('en-IN',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Kolkata'}).format(new Date(fetchedAt))+' IST' : 'Not available';
+  box.replaceChildren();const label=document.createElement('span');label.textContent=`${stale?'⚠ Saved data':'Data status'} · Last successful retrieval: ${date} · ${detail} · Source: `;const link=document.createElement('a');link.href=source;link.target='_blank';link.rel='noopener';link.textContent=source.includes('screener.in')?'Screener':'NSE';box.append(label,link);box.classList.toggle('stale',stale);
+}
 function render() {
   const high = view === 'highs';
   const group = high ? imported : snapshot?.groups[$('group').value];
@@ -20,6 +27,7 @@ function render() {
   $('count').textContent = group ? rows.length : '—'; $('asof').textContent = group?.asOf || 'Not supplied by source';
   $('retrieved').textContent = high ? 'CSV trading date · provided on import' : 'Exchange timestamp · IST';
   $('source').href = high ? 'https://www.nseindia.in/market-data/52-week-high-equity-market' : snapshot?.source || 'https://www.nseindia.com/market-data/top-gainers-loosers';
+  dataStatus('notice',$('source').href,high?imported?.fetchedAt:snapshot?.fetchedAt,high?(imported?'Imported CSV; trading date '+imported.asOf:'Awaiting CSV import'):(snapshot?.warning||'Exchange session: '+(group?.asOf||'not supplied')),high?Boolean(imported):Boolean(snapshot?.warning||snapshot?.fetchedAt&&ageStale(snapshot.fetchedAt)));
   const query = $('search').value.trim().toUpperCase(); const minimum = high ? 0 : Number($('turnover').value);
   visible = rows.map((row, i) => ({...row, rank:i+1})).filter(row => row.symbol.toUpperCase().includes(query) && (!minimum || (amount(row.turnover) ?? -1) >= minimum));
   $('rows').replaceChildren();
