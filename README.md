@@ -10,7 +10,7 @@ On this computer, double-click `start.bat`, then open http://127.0.0.1:8765. A p
 
 Elsewhere, install Python 3.11+ and run `python app.py`. Optional: `python app.py --port 8766`. The server binds only to this computer. Stop with Ctrl+C.
 
-On Linux or macOS, make the launcher executable once with `chmod +x start.sh`, then run `./start.sh`. It creates a local `.venv`, installs `requirements.txt` on each launch, and starts NEX at http://127.0.0.1:9997. Pass an argument to override the port (for example, `./start.sh --port 8766`).
+On Linux, macOS or Termux, run `sh launch.sh`. It installs the required Python package and starts NEX at http://127.0.0.1:9997. Pass an argument to override the port (for example, `sh launch.sh --port 8766`).
 
 ## Data
 
