@@ -12,6 +12,10 @@ Elsewhere, install Python 3.11+ and run `python app.py`. Optional: `python app.p
 
 On Linux, macOS or Termux, run `sh launch.sh`. It installs the required Python package and starts NEX at http://127.0.0.1:9997. Pass an argument to override the port (for example, `sh launch.sh --port 8766`).
 
+To install on the same Android phone running Termux, open http://127.0.0.1:9997 in Chrome and tap **Install NEX** when offered, or use the browser's **Add to Home screen** menu. On iPhone, open the app in Safari and use **Share → Add to Home Screen**. Installation requires a secure context: localhost works on the same device; accessing another device's IP address requires HTTPS. The app shell can open offline, but live market, IPO and research requests still need the local Python server and network access. Restart `launch.sh` after installing when you want current data.
+
+Use the **Dark mode / Light mode** button at the top of the app to switch themes. NEX follows your device's theme until you choose one; your choice is saved in that browser or installed app.
+
 ## Data
 
 - Top gainers: NSE website's `/api/live-analysis-variations?index=gainers` endpoint. All securities, Nifty 50, Bank Nifty, Nifty Next 50 and F&O categories; up to 20 published gainers per category. This is not a full-market screener. Daily gain is calculated from last price versus previous close. Volume and traded-value units are retained from NSE. Search and filters apply to the returned list only.

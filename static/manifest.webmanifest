@@ -1,0 +1,13 @@
+{
+  "name": "NEX — Navigate. Evaluate. Execute.",
+  "short_name": "NEX",
+  "description": "NSE market, IPO and stock research dashboard",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f5f6fa",
+  "theme_color": "#151c2d",
+  "icons": [
+    {"src": "/icon.png", "sizes": "1254x1254", "type": "image/png", "purpose": "any"}
+  ]
+}

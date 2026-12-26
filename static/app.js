@@ -1,4 +1,22 @@
 'use strict';
+const themeButton = document.getElementById('theme-toggle');
+const themeMedia = window.matchMedia('(prefers-color-scheme: dark)');
+let savedTheme;
+try { savedTheme = localStorage.getItem('nex-theme'); } catch (_) { savedTheme = null; }
+function applyTheme() {
+  const theme = savedTheme === 'dark' || savedTheme === 'light' ? savedTheme : (themeMedia.matches ? 'dark' : 'light');
+  document.documentElement.dataset.theme = theme;
+  themeButton.textContent = theme === 'dark' ? 'Light mode' : 'Dark mode';
+  themeButton.setAttribute('aria-label', `Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`);
+  document.querySelector('meta[name="theme-color"]').content = theme === 'dark' ? '#0d1423' : '#151c2d';
+}
+themeButton.addEventListener('click', () => {
+  savedTheme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+  try { localStorage.setItem('nex-theme', savedTheme); } catch (_) { /* The current tab still switches. */ }
+  applyTheme();
+});
+if (themeMedia.addEventListener) themeMedia.addEventListener('change', () => { if (!savedTheme) applyTheme(); });
+applyTheme();
 const $ = id => document.getElementById(id);
 let snapshot = null, imported = null, view = 'gainers', visible = [];
 const fmt = new Intl.NumberFormat('en-IN', {maximumFractionDigits: 2, minimumFractionDigits: 2});

@@ -214,9 +214,9 @@ class Handler(BaseHTTPRequestHandler):
                 self.send(502, {'error': str(error)})
         elif path in ('/icon.png', '/favicon.ico'):
             self.send(200, (ROOT / 'icon.png').read_bytes(), 'image/png')
-        elif path in ('/', '/app.js', '/ipo.js', '/research.js', '/style.css'):
+        elif path in ('/', '/app.js', '/ipo.js', '/research.js', '/pwa.js', '/style.css', '/manifest.webmanifest', '/service-worker.js'):
             name = 'index.html' if path == '/' else path[1:]
-            mime = {'index.html': 'text/html', 'app.js': 'application/javascript', 'ipo.js': 'application/javascript', 'research.js': 'application/javascript', 'style.css': 'text/css'}[name]
+            mime = {'index.html': 'text/html', 'app.js': 'application/javascript', 'ipo.js': 'application/javascript', 'research.js': 'application/javascript', 'pwa.js': 'application/javascript', 'service-worker.js': 'application/javascript', 'manifest.webmanifest': 'application/manifest+json', 'style.css': 'text/css'}[name]
             self.send(200, (ROOT / 'static' / name).read_bytes(), mime + '; charset=utf-8')
         elif path == '/health':
             self.send(200, {'ok': True})
