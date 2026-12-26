@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import research
+from tabs.stock_research import research
 
 HTML = '''<div id="company-info" data-company-id="1"></div><div id="top"><h1>Example Ltd</h1>
 <span class="font-size-12 down">-1.25%</span><div class="font-size-11">24 Dec - close price</div>
@@ -69,7 +69,8 @@ class ResearchTests(unittest.TestCase):
             path=Path(folder)/'EXAMPLE.json'
             path.write_text(json.dumps({'symbol':'EXAMPLE','fetchedAt':'2026-12-24','warnings':[]}))
             import os
-            os.utime(path,(0,0))
+            modified=path.stat().st_mtime-120
+            os.utime(path,(modified,modified))
             data=research.research('EXAMPLE',refresh=True)
             self.assertEqual(data['fetchedAt'],'2026-12-24')
             self.assertIn('refresh failed',data['warnings'][0])

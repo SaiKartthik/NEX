@@ -5,7 +5,7 @@ from unittest.mock import patch
 from urllib.error import URLError
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import app
+from tabs.market_leaders import market as app
 
 
 class DataTests(unittest.TestCase):
@@ -58,7 +58,7 @@ class DataTests(unittest.TestCase):
         self.assertEqual(rows[0]['series'], 'EQ')
         directory = {'rows': rows, 'fetchedAt': '2026-12-26'}
         import json
-        with patch.object(app.Path, 'read_text', return_value=json.dumps(directory)), patch.object(app.Path, 'stat') as stat, patch.object(app, 'read_cache', return_value=None):
+        with patch.object(Path, 'read_text', return_value=json.dumps(directory)), patch.object(Path, 'stat') as stat, patch.object(app, 'read_cache', return_value=None):
             stat.return_value.st_mtime = app.time.time()
             result = app.search_stocks('tata consultancy')
             self.assertEqual(result['total'], 1)

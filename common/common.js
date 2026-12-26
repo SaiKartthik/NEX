@@ -1,0 +1,114 @@
+'use strict';
+const themeButton = document.getElementById('theme-toggle');
+const themeMedia = window.matchMedia('(prefers-color-scheme: dark)');
+let savedTheme;
+try { savedTheme = localStorage.getItem('nex-theme'); } catch (_) { savedTheme = null; }
+function applyTheme() {
+  const theme = savedTheme === 'dark' || savedTheme === 'light' ? savedTheme : (themeMedia.matches ? 'dark' : 'light');
+  document.documentElement.dataset.theme = theme;
+  themeButton.textContent = theme === 'dark' ? 'Light mode' : 'Dark mode';
+  themeButton.setAttribute('aria-label', `Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`);
+  document.querySelector('meta[name="theme-color"]').content = theme === 'dark' ? '#0d1423' : '#151c2d';
+}
+themeButton.addEventListener('click', () => {
+  document.documentElement.classList.add('theme-transition');
+  savedTheme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+  try { localStorage.setItem('nex-theme', savedTheme); } catch (_) { /* The current tab still switches. */ }
+  applyTheme();
+});
+if (themeMedia.addEventListener) themeMedia.addEventListener('change', () => {
+  if (!savedTheme) {
+    document.documentElement.classList.add('theme-transition');
+    applyTheme();
+  }
+});
+applyTheme();
+
+const sidebarToggle = document.getElementById('sidebar-toggle');
+const sidebarKey = 'nex-sidebar-collapsed';
+
+function setSidebarCollapsed(collapsed) {
+  document.documentElement.classList.toggle('sidebar-collapsed', collapsed);
+  const label = collapsed ? 'Expand sidebar' : 'Collapse sidebar';
+  sidebarToggle.setAttribute('aria-expanded', String(!collapsed));
+  sidebarToggle.setAttribute('aria-label', label);
+  sidebarToggle.title = label;
+}
+
+if (sidebarToggle) {
+  let collapsed = false;
+  try { collapsed = localStorage.getItem(sidebarKey) === 'true'; } catch (_) { /* Storage can be disabled. */ }
+  setSidebarCollapsed(collapsed);
+  sidebarToggle.hidden = false;
+  sidebarToggle.addEventListener('click', () => {
+    const collapse = !document.documentElement.classList.contains('sidebar-collapsed');
+    setSidebarCollapsed(collapse);
+    try { localStorage.setItem(sidebarKey, String(collapse)); } catch (_) { /* The current tab still switches. */ }
+  });
+}
+
+function ageStale(when, hours=24) { return !when || !Number.isFinite(Date.parse(when)) || Date.now()-Date.parse(when)>hours*3600000; }
+const dateMonths = ['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'];
+const istTimestamp = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Asia/Kolkata', day: '2-digit', month: '2-digit', year: 'numeric',
+  hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
+});
+
+function formatDateText(text) {
+  return String(text ?? '')
+    .replace(/\b(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?(Z|[+-]\d{2}:\d{2}))?/g,
+      (match, year, month, day, time) => time ? formatIstTimestamp(match) : `${day}-${month}-${year}`)
+    .replace(/\b(\d{1,2})(?:st|nd|rd|th)?[- /]([A-Za-z]{3,9})[- ,]+(\d{4})\b/g,
+      (match, day, month, year) => {
+        const index = dateMonths.indexOf(month.slice(0,3).toLowerCase());
+        return index < 0 ? match : `${day.padStart(2,'0')}-${String(index+1).padStart(2,'0')}-${year}`;
+      })
+    .replace(/\b(\d{1,2})[/-](\d{1,2})[/-](\d{4})\b/g,
+      (_, day, month, year) => `${day.padStart(2,'0')}-${month.padStart(2,'0')}-${year}`);
+}
+
+function formatIstTimestamp(value) {
+  if (!value || !Number.isFinite(Date.parse(value))) return 'Not available';
+  const parts = Object.fromEntries(istTimestamp.formatToParts(new Date(value)).map(({type,value})=>[type,value]));
+  return `${parts.day}-${parts.month}-${parts.year} ${parts.hour}:${parts.minute} IST`;
+}
+
+function parseDisplayDate(value) {
+  const match = value.trim().match(/^(\d{2})-(\d{2})-(\d{4})$/);
+  if (!match) return null;
+  const [,day,month,year] = match;
+  const iso = `${year}-${month}-${day}`;
+  const parsed = new Date(iso + 'T00:00:00Z');
+  return Number(year) > 0 && Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0,10) === iso ? iso : null;
+}
+
+function dataStatus(anchor, source, fetchedAt, detail, stale=false) {
+  let box=document.getElementById(anchor+'-data-status');
+  if(!box){box=document.createElement('div');box.id=anchor+'-data-status';box.className='data-status';document.getElementById(anchor).after(box);}
+  const date=formatIstTimestamp(fetchedAt);
+  box.replaceChildren();const label=document.createElement('span');label.textContent=`${stale?'⚠ Saved data':'Data status'} · Last successful retrieval: ${date} · ${formatDateText(detail)} · Source: `;const link=document.createElement('a');link.href=source;link.target='_blank';link.rel='noopener';link.textContent=source.includes('screener.in')?'Screener':'NSE';box.append(label,link);box.classList.toggle('stale',stale);
+}
+
+const deckTitles = {
+  market: 'Market leaders',
+  opportunities: 'Opportunities',
+  ipos: 'IPO Calendar',
+  research: 'Stock research'
+};
+
+function showDeck() {
+  const requested = location.hash.slice(1).split('/')[0];
+  const deck = Object.hasOwn(deckTitles, requested) ? requested : 'market';
+  for (const tab of document.querySelectorAll('[data-deck]')) {
+    const active = tab.dataset.deck === deck;
+    tab.classList.toggle('selected', active);
+    if (active) tab.setAttribute('aria-current', 'page');
+    else tab.removeAttribute('aria-current');
+  }
+  for (const key of Object.keys(deckTitles)) {
+    document.getElementById(key === 'ipos' ? 'ipo-deck' : key + '-deck').hidden = key !== deck;
+  }
+  document.title = 'NEX · ' + deckTitles[deck];
+}
+window.addEventListener('hashchange', showDeck);
+showDeck();

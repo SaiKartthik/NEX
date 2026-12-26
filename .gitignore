@@ -1,6 +1,7 @@
 .runtime/
 .venv/
 data/
+/Database/
 __pycache__/
 .env
 .env.*

@@ -1,6 +1,8 @@
 from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
+if (root / 'tabs/stock_research/panel.html').is_file():
+    raise SystemExit('Research layout is already installed.')
 path = root / 'static/index.html'
 html = path.read_text(encoding='utf-8')
 if 'id="research-deck"' not in html:

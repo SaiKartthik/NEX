@@ -6,13 +6,14 @@ import re
 import threading
 import time
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
 from urllib.request import Request, urlopen
+
+from common.json_cache import read_json_cache, write_json_cache
+from common.paths import DATA
 
 SOURCE = 'https://www.nseindia.in/market-data/all-upcoming-issues-ipo'
 FEEDS = {'current': 'https://www.nseindia.com/api/ipo-current-issue',
          'upcoming': 'https://www.nseindia.in/api/all-upcoming-issues?category=ipo'}
-DATA = Path(__file__).resolve().parent / 'data'
 IST = timezone(timedelta(hours=5, minutes=30))
 LOCK = threading.Lock()
 LAST_RESULT = None
@@ -105,14 +106,12 @@ def get_ipos():
                 raw = payload if isinstance(payload, list) else payload.get('data')
                 normalized = normalize(raw)
                 saved = dict(rows=normalized, fetchedAt=datetime.now(IST).isoformat())
-                temporary = cache.with_suffix('.tmp')
-                temporary.write_text(json.dumps(saved), encoding='utf-8')
-                temporary.replace(cache)
+                write_json_cache(cache, saved)
                 available = True
             except (OSError, ValueError, AttributeError) as error:
                 warnings.append(f'NSE {kind} feed unavailable ({getattr(error, "code", type(error).__name__)}).')
                 try:
-                    saved = json.loads(cache.read_text(encoding='utf-8'))
+                    saved, _ = read_json_cache(cache)
                     warnings.append(f'Showing saved {kind} feed from {saved["fetchedAt"]}.')
                     available = True
                 except (OSError, ValueError, KeyError):

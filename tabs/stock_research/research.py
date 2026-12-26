@@ -6,13 +6,14 @@ import sys
 import threading
 import time
 from datetime import datetime, timezone
-from pathlib import Path
 from statistics import median
 from urllib.error import HTTPError
 from urllib.parse import quote, urljoin
 from urllib.request import Request, urlopen
 
-ROOT = Path(__file__).resolve().parent
+from common.json_cache import read_json_cache, write_json_cache
+from common.paths import ROOT
+
 sys.path.insert(0, str(ROOT / '.runtime/packages'))
 try:
     from bs4 import BeautifulSoup
@@ -181,12 +182,12 @@ def research(symbol, refresh=False):
     symbol = valid_symbol(symbol)
     path = DATA / f'{symbol}.json'
     with LOCK:
-        cached = None
+        cached, modified = None, 0
         try:
-            cached = json.loads(path.read_text(encoding='utf-8'))
+            cached, modified = read_json_cache(path)
         except (OSError, ValueError):
             pass
-        if cached and time.time() - path.stat().st_mtime < (60 if refresh else 600):
+        if cached and time.time() - modified < (60 if refresh else 600):
             return dict(cached, cached=True)
         source = f'{BASE}/company/{quote(symbol, safe="")}/consolidated/'
         try:
@@ -215,10 +216,7 @@ def research(symbol, refresh=False):
                 except (OSError, ValueError):
                     result['warnings'].append('Sector benchmark page unavailable; comparison is not calculated.')
             result.update(fetchedAt=datetime.now(timezone.utc).isoformat(), cached=False)
-            DATA.mkdir(parents=True, exist_ok=True)
-            temporary = path.with_suffix('.tmp')
-            temporary.write_text(json.dumps(result, allow_nan=False), encoding='utf-8')
-            temporary.replace(path)
+            write_json_cache(path, result)
             return result
         except (OSError, ValueError) as error:
             if cached:
@@ -233,8 +231,8 @@ def latest_deals(symbol):
     with LOCK:
         payload = None
         try:
-            saved = json.loads(path.read_text(encoding='utf-8'))
-            if time.time() - path.stat().st_mtime < 300:
+            saved, modified = read_json_cache(path)
+            if time.time() - modified < 300:
                 payload = saved
         except (OSError, ValueError):
             saved = None
@@ -244,8 +242,7 @@ def latest_deals(symbol):
                     payload = json.load(response)
                 if not isinstance(payload, dict) or not isinstance(payload.get('BULK_DEALS_DATA'), list):
                     raise ValueError('Unexpected NSE deals format')
-                path.parent.mkdir(exist_ok=True)
-                path.write_text(json.dumps(payload), encoding='utf-8')
+                write_json_cache(path, payload)
             except (OSError, ValueError):
                 payload = saved
                 warning = 'NSE deals feed unavailable.' + (' Showing saved session from the last successful retrieval.' if saved else '')

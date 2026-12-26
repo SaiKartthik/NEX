@@ -6,7 +6,7 @@ root = Path(__file__).resolve().parents[1]
 directory = json.loads((root / 'data/companies.json').read_text(encoding='utf-8'))
 if not directory.get('rows') or not directory.get('fetchedAt'):
     raise ValueError('Fetch a valid NSE directory with stock search before bundling it.')
-path = root / 'static/app.js'
+path = root / 'tabs/market_leaders/app.js'
 source = path.read_text(encoding='utf-8')
 marker = '\n// NSE DIRECTORY SNAPSHOT\n'
 source = source.split(marker)[0]

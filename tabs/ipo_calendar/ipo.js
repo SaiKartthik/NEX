@@ -1,8 +1,8 @@
 'use strict';
 let ipoSnapshot = null, ipoTab = 'current', ipoLoading = false;
 const ipoEl = id => document.getElementById(id);
-function ipoNotice(text, error=false) { ipoEl('ipo-notice').textContent=text;ipoEl('ipo-notice').classList.toggle('error',error); }
-function ipoDate(date) { return date ? new Intl.DateTimeFormat('en-IN',{day:'numeric',month:'short',year:'numeric',timeZone:'Asia/Kolkata'}).format(new Date(date+'T00:00:00+05:30')) : 'Not announced'; }
+function ipoNotice(text, error=false) { ipoEl('ipo-notice').textContent=formatDateText(text);ipoEl('ipo-notice').classList.toggle('error',error); }
+function ipoDate(date) { return formatDateText(date) || 'Not announced'; }
 function ipoIssueSize(value) {
   if(value==null || value==='') return 'Not supplied';
   const raw=String(value).replaceAll(',','').trim();
@@ -24,7 +24,7 @@ function renderIpos() {
   }
   ipoEl('ipo-empty').hidden=rows.length>0;
   ipoEl('ipo-empty').textContent=!data?.available?'IPO data is unavailable. Refresh or import the NSE CSV below.':query?'No IPOs match your search.':ipoTab==='pending'?'No issues with unconfirmed dates in this snapshot.':`No ${ipoTab} IPOs in the available snapshot.`;
-  ipoEl('ipo-updated').textContent=data?.fetchedAt ? `${data.imported?'CSV imported':'Data retrieved'}: ${new Intl.DateTimeFormat('en-IN',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Kolkata'}).format(new Date(data.fetchedAt))} IST` : 'No successful retrieval yet';
+  ipoEl('ipo-updated').textContent=data?.fetchedAt ? `${data.imported?'CSV imported':'Data retrieved'}: ${formatIstTimestamp(data.fetchedAt)}` : 'No successful retrieval yet';
   dataStatus('ipo-notice','https://www.nseindia.in/market-data/all-upcoming-issues-ipo',data?.fetchedAt,data?.warnings?.join(' ')|| (data?.imported?'Imported CSV; updates require a new import':'Current and upcoming issue feeds'),Boolean(data?.warnings?.length||data?.imported||data?.fetchedAt&&ageStale(data.fetchedAt)));
   ipoEl('ipo-date').textContent=data?.tradingDate?`Status as of ${ipoDate(data.tradingDate)} · IST`:'Dates use Indian Standard Time';
   ipoEl('ipo-result-count').textContent=`${rows.length} issues shown`;
@@ -36,10 +36,12 @@ async function loadIpos(){
   catch(e){renderIpos();ipoNotice(e.message,true);}
   finally{ipoLoading=false;ipoEl('ipo-refresh').disabled=false;}
 }
-function showDeck(){const deck=location.hash==='#ipos'?'ipos':location.hash.startsWith('#research')?'research':'market';ipoEl('market-deck').hidden=deck!=='market';ipoEl('ipo-deck').hidden=deck!=='ipos';if(ipoEl('research-deck'))ipoEl('research-deck').hidden=deck!=='research';document.querySelectorAll('[data-deck]').forEach(a=>{a.classList.toggle('selected',a.dataset.deck===deck);if(a.classList.contains('selected'))a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});document.title=deck==='ipos'?'NEX · IPO watch':deck==='research'?'NEX · Stock research':'NEX · Market leaders';if(deck==='ipos'&&!ipoSnapshot&&!ipoLoading)loadIpos();}
-window.addEventListener('hashchange',showDeck);
+function loadIpoDeck() {
+  if (location.hash === '#ipos' && !ipoSnapshot && !ipoLoading) loadIpos();
+}
+window.addEventListener('hashchange', loadIpoDeck);
 ipoEl('ipo-refresh').addEventListener('click',loadIpos);
 ipoEl('ipo-search').addEventListener('input',renderIpos);
 document.querySelectorAll('[data-ipo-tab]').forEach(button=>button.addEventListener('click',()=>{ipoTab=button.dataset.ipoTab;document.querySelectorAll('[data-ipo-tab]').forEach(b=>{b.classList.toggle('active',b===button);b.setAttribute('aria-pressed',String(b===button));});renderIpos();}));
 ipoEl('ipo-import').addEventListener('click',async()=>{const file=ipoEl('ipo-file').files[0];if(!file)return ipoNotice('Choose the IPO CSV downloaded from NSE.',true);if(file.size>1500000)return ipoNotice('Choose a CSV smaller than 1.5 MB.',true);ipoEl('ipo-import').disabled=true;try{const response=await fetch('/api/import-ipos',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({csv:await file.text()})});const data=await response.json();if(!response.ok)throw Error(data.error||'Import failed.');ipoSnapshot=data;renderIpos();}catch(e){ipoNotice(e.message,true);}finally{ipoEl('ipo-import').disabled=false;}});
-showDeck();
+loadIpoDeck();

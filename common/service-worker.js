@@ -1,5 +1,9 @@
-const CACHE = 'nex-shell-v3';
-const SHELL = ['/', '/app.js', '/ipo.js', '/research.js', '/pwa.js', '/style.css', '/icon.png', '/manifest.webmanifest'];
+const CACHE = 'nex-shell-v22';
+const SHELL = [
+  '/', '/common.js', '/style.css', '/pwa.js', '/icon.png', '/manifest.webmanifest',
+  '/app.js', '/market.css', '/ipo.js', '/ipo.css', '/research.js', '/research.css',
+  '/opportunities.js', '/opportunities.css'
+];
 
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(SHELL)).then(() => self.skipWaiting()));

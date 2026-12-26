@@ -1,6 +1,8 @@
 from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
+if (root / 'tabs/ipo_calendar/panel.html').is_file():
+    raise SystemExit('IPO layout is already installed.')
 path = root / 'static/index.html'
 html = path.read_text(encoding='utf-8')
 if 'id="ipo-deck"' in html:

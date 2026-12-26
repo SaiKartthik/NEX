@@ -4,17 +4,17 @@ const rNum=new Intl.NumberFormat('en-IN',{maximumFractionDigits:2});
 const rValue=n=>n==null?'Not available':rNum.format(n);
 const rPct=n=>n==null?'Not available':rNum.format(n)+'%';
 let researchData=null, researchRequest=0;
-function rNotice(message,error=false){rEl('research-notice').textContent=message;rEl('research-notice').classList.toggle('error',error);}
+function rNotice(message,error=false){rEl('research-notice').textContent=formatDateText(message);rEl('research-notice').classList.toggle('error',error);}
 function rCell(row,value){const cell=document.createElement('td');cell.textContent=value;row.append(cell);return cell;}
 function rRow(id,values){const tr=document.createElement('tr');values.forEach(v=>rCell(tr,v));rEl(id).append(tr);return tr;}
 function rLink(label,url){const a=document.createElement('a');a.textContent=label;a.href=url;a.target='_blank';a.rel='noopener';return a;}
 function renderResearch(data){
   researchData=data;rEl('research-content').hidden=false;
   rEl('research-name').textContent=data.name;
-  const fetched=new Intl.DateTimeFormat('en-IN',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Kolkata'}).format(new Date(data.fetchedAt));
-  rEl('research-provenance').textContent=`${data.symbol} · Source quote: ${data.asOf||'not supplied'} · Retrieved ${fetched} IST`;
+  const fetched=formatIstTimestamp(data.fetchedAt);
+  rEl('research-provenance').textContent=`${data.symbol} · Source quote: ${formatDateText(data.asOf)||'not supplied'} · Retrieved ${fetched}`;
   rEl('research-source').href=data.source;
-  dataStatus('research-notice',data.source,data.fetchedAt,data.warnings?.join(' ')||`Source quote: ${data.asOf||'date unavailable'}`,Boolean(data.warnings?.length||ageStale(data.fetchedAt)));
+  dataStatus('research-notice',data.source,data.fetchedAt,data.warnings?.join(' ')||`Source quote: ${formatDateText(data.asOf)||'date unavailable'}`,Boolean(data.warnings?.length||ageStale(data.fetchedAt)));
   rEl('research-cap').textContent=rValue(data.marketCap);
   rEl('research-basis').textContent=data.financialBasis+' financials · source snapshot';
   rEl('research-score').textContent=data.score.value==null?'Not available':data.score.value+' / 100';
@@ -30,7 +30,7 @@ function renderResearch(data){
   const sector=data.sectorPerformance;rEl('research-sector-rows').replaceChildren();
   rEl('research-sector-source').hidden=!sector;
   rEl('research-benchmark-name').textContent=sector?.name||'Sector benchmark';
-  if(sector){rEl('research-sector-source').href=sector.source;rEl('research-sector-note').textContent=`${sector.name} · Source quote: ${sector.asOf||'date unavailable'}. ${sector.sameDate?'Same source quote date.':'Source dates differ; excess returns are not calculated.'} One-year values are source-reported price changes; dividends are excluded.`;rRow('research-sector-rows',['Latest quoted session',rPct(data.dayChange),rPct(sector.dayChange),rValue(sector.dayExcess)]);rRow('research-sector-rows',['1 year',rPct(sector.stockYearChange),rPct(sector.yearChange),rValue(sector.yearExcess)]);}
+  if(sector){rEl('research-sector-source').href=sector.source;rEl('research-sector-note').textContent=`${sector.name} · Source quote: ${formatDateText(sector.asOf)||'date unavailable'}. ${sector.sameDate?'Same source quote date.':'Source dates differ; excess returns are not calculated.'} One-year values are source-reported price changes; dividends are excluded.`;rRow('research-sector-rows',['Latest quoted session',rPct(data.dayChange),rPct(sector.dayChange),rValue(sector.dayExcess)]);rRow('research-sector-rows',['1 year',rPct(sector.stockYearChange),rPct(sector.yearChange),rValue(sector.yearExcess)]);}
   else{rEl('research-sector-note').textContent='A matching sector index could not be verified from this company’s public Screener page.';rRow('research-sector-rows',['Latest quoted session',rPct(data.dayChange),'Not available','Not available']);}
   rEl('research-rank-rows').replaceChildren();
   for(const item of data.peerComparison)rRow('research-rank-rows',[item.metric,rPct(item.value),rPct(item.peerMedian),item.rank==null?'Not available':`${item.rank} / ${item.count}`]);
@@ -44,7 +44,7 @@ function renderResearch(data){
   for(const component of data.score.components)rRow('research-score-rows',[component.label,component.value==null?'Missing':rValue(component.value)+(component.label==='Debt / equity'?' ×':'%'),component.points==null?'Missing':`${rValue(component.points)} / ${component.weight}`,component.formula]);
   rEl('research-deals').replaceChildren();rEl('research-deals-note').textContent='Load to check the latest NSE disclosed session. Earlier deals require the NSE history link.';
   rEl('research-calls').replaceChildren();
-  for(const call of data.calls){const article=document.createElement('article');article.className='research-call';const heading=document.createElement('h3');heading.textContent=call.period;const links=document.createElement('div');links.className='research-actions';for(const [key,label] of [['transcript','Read transcript'],['summary','Screener AI summary'],['presentation','Presentation'],['recording','Recording']])if(call[key])links.append(rLink(label,call[key]));article.append(heading,links);rEl('research-calls').append(article);}
+  for(const call of data.calls){const article=document.createElement('article');article.className='research-call';const heading=document.createElement('h3');heading.textContent=formatDateText(call.period);const links=document.createElement('div');links.className='research-actions';for(const [key,label] of [['transcript','Read transcript'],['summary','Screener AI summary'],['presentation','Presentation'],['recording','Recording']])if(call[key])links.append(rLink(label,call[key]));article.append(heading,links);rEl('research-calls').append(article);}
   if(!data.calls.length){const p=document.createElement('p');p.textContent='No public transcript or AI-summary links found in this company’s Concalls section.';p.className='research-padding';rEl('research-calls').append(p);}
   rNotice(data.warnings?.length?data.warnings.join(' '):`Research loaded from Screener.${data.cached?' Saved research is refreshed after 10 minutes; manual refresh is limited to once a minute.':''}`,Boolean(data.warnings?.length));
 }
@@ -74,7 +74,7 @@ rEl('research-form').addEventListener('submit',resolveResearch);
 rEl('research-refresh').addEventListener('click',()=>{if(researchData)loadResearch(researchData.symbol,true);});
 rEl('research-deals-load').addEventListener('click',async()=>{
   if(!researchData)return;const symbol=researchData.symbol;rEl('research-deals-load').disabled=true;rEl('research-deals-note').textContent='Checking the latest NSE deals snapshot…';
-  try{const response=await fetch('/api/research/deals?symbol='+encodeURIComponent(symbol));const data=await response.json();if(researchData.symbol!==symbol)return;if(!response.ok)throw Error(data.error||'Deals unavailable.');rEl('research-deals').replaceChildren();for(const row of data.rows)rRow('research-deals',[row.kind,row.date||'Not supplied',row.participant||'Not supplied',row.side||'Not supplied',rValue(row.quantity),rValue(row.price)]);rEl('research-deals-note').textContent=[data.warning,data.asOf?'Session: '+data.asOf+'.':'',data.available&&!data.rows.length?'No matching disclosures in this session.':'',data.note].filter(Boolean).join(' ');}
+  try{const response=await fetch('/api/research/deals?symbol='+encodeURIComponent(symbol));const data=await response.json();if(researchData.symbol!==symbol)return;if(!response.ok)throw Error(data.error||'Deals unavailable.');rEl('research-deals').replaceChildren();for(const row of data.rows)rRow('research-deals',[row.kind,formatDateText(row.date)||'Not supplied',row.participant||'Not supplied',row.side||'Not supplied',rValue(row.quantity),rValue(row.price)]);rEl('research-deals-note').textContent=[formatDateText(data.warning),data.asOf?'Session: '+formatDateText(data.asOf)+'.':'',data.available&&!data.rows.length?'No matching disclosures in this session.':'',data.note].filter(Boolean).join(' ');}
   catch(error){rEl('research-deals-note').textContent=error.message;}finally{rEl('research-deals-load').disabled=false;}
 });
 window.addEventListener('hashchange',researchRoute);researchRoute();

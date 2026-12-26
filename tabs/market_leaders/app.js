@@ -1,36 +1,11 @@
 'use strict';
-const themeButton = document.getElementById('theme-toggle');
-const themeMedia = window.matchMedia('(prefers-color-scheme: dark)');
-let savedTheme;
-try { savedTheme = localStorage.getItem('nex-theme'); } catch (_) { savedTheme = null; }
-function applyTheme() {
-  const theme = savedTheme === 'dark' || savedTheme === 'light' ? savedTheme : (themeMedia.matches ? 'dark' : 'light');
-  document.documentElement.dataset.theme = theme;
-  themeButton.textContent = theme === 'dark' ? 'Light mode' : 'Dark mode';
-  themeButton.setAttribute('aria-label', `Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`);
-  document.querySelector('meta[name="theme-color"]').content = theme === 'dark' ? '#0d1423' : '#151c2d';
-}
-themeButton.addEventListener('click', () => {
-  savedTheme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
-  try { localStorage.setItem('nex-theme', savedTheme); } catch (_) { /* The current tab still switches. */ }
-  applyTheme();
-});
-if (themeMedia.addEventListener) themeMedia.addEventListener('change', () => { if (!savedTheme) applyTheme(); });
-applyTheme();
 const $ = id => document.getElementById(id);
 let snapshot = null, imported = null, view = 'gainers', visible = [];
 const fmt = new Intl.NumberFormat('en-IN', {maximumFractionDigits: 2, minimumFractionDigits: 2});
 const money = n => n == null ? '—' : '₹' + fmt.format(n);
 const pct = n => n == null ? '—' : (n >= 0 ? '+' : '') + fmt.format(n) + '%';
 function amount(value) { const m = String(value).replaceAll(',', '').trim().match(/^([\d.]+)\s*(Cr|L|K)?$/i); return m ? Number(m[1]) * ({cr:1e7,l:1e5,k:1e3}[m[2]?.toLowerCase()] || 1) : null; }
-function message(text, error = false) { $('notice').textContent = text; $('notice').classList.toggle('error', error); }
-function ageStale(when, hours=24) { return !when || !Number.isFinite(Date.parse(when)) || Date.now()-Date.parse(when)>hours*3600000; }
-function dataStatus(anchor, source, fetchedAt, detail, stale=false) {
-  let box=document.getElementById(anchor+'-data-status');
-  if(!box){box=document.createElement('div');box.id=anchor+'-data-status';box.className='data-status';document.getElementById(anchor).after(box);}
-  const date=fetchedAt && !Number.isNaN(Date.parse(fetchedAt)) ? new Intl.DateTimeFormat('en-IN',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Kolkata'}).format(new Date(fetchedAt))+' IST' : 'Not available';
-  box.replaceChildren();const label=document.createElement('span');label.textContent=`${stale?'⚠ Saved data':'Data status'} · Last successful retrieval: ${date} · ${detail} · Source: `;const link=document.createElement('a');link.href=source;link.target='_blank';link.rel='noopener';link.textContent=source.includes('screener.in')?'Screener':'NSE';box.append(label,link);box.classList.toggle('stale',stale);
-}
+function message(text, error = false) { $('notice').textContent = formatDateText(text); $('notice').classList.toggle('error', error); }
 function render() {
   const high = view === 'highs';
   const group = high ? imported : snapshot?.groups[$('group').value];
@@ -42,7 +17,7 @@ function render() {
   $('high-label').textContent = high ? 'New 52-week high' : 'Session high';
   $('footnote').textContent = high ? 'Imported from your selected CSV. The trading date is supplied by you; this is not a live feed. Reaching a 52-week high does not imply a positive daily return.' : 'NSE’s published list contains up to 20 gainers per category. Filters apply to that list, not the entire exchange. Daily price gains are not investment ratings.';
   $('leader').textContent = rows[0]?.symbol || '—'; $('leader-gain').textContent = rows.length ? pct(rows[0].gain) + ' daily change' : 'No snapshot loaded';
-  $('count').textContent = group ? rows.length : '—'; $('asof').textContent = group?.asOf || 'Not supplied by source';
+  $('count').textContent = group ? rows.length : '—'; $('asof').textContent = formatDateText(group?.asOf) || 'Not supplied by source';
   $('retrieved').textContent = high ? 'CSV trading date · provided on import' : 'Exchange timestamp · IST';
   $('source').href = high ? 'https://www.nseindia.in/market-data/52-week-high-equity-market' : snapshot?.source || 'https://www.nseindia.com/market-data/top-gainers-loosers';
   dataStatus('notice',$('source').href,high?imported?.fetchedAt:snapshot?.fetchedAt,high?(imported?'Imported CSV; trading date '+imported.asOf:'Awaiting CSV import'):(snapshot?.warning||'Exchange session: '+(group?.asOf||'not supplied')),high?Boolean(imported):Boolean(snapshot?.warning||snapshot?.fetchedAt&&ageStale(snapshot.fetchedAt)));
@@ -68,8 +43,8 @@ async function load(){ $('refresh').disabled=true; message('Fetching the latest 
 document.querySelectorAll('[data-view]').forEach(button=>button.addEventListener('click',()=>{view=button.dataset.view; document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('active',b===button));render();}));
 ['search','group','turnover'].forEach(id=>$(id).addEventListener(id==='search'?'input':'change',render));
 $('refresh').addEventListener('click',load);
-$('import').addEventListener('click',async()=>{const file=$('file').files[0];if(!file||!$('trade-date').value)return message('Choose a CSV and enter its trading date.',true);if(file.size>1500000)return message('Choose a CSV smaller than 1.5 MB.',true);$('import').disabled=true;try{const response=await fetch('/api/import-highs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({csv:await file.text(),date:$('trade-date').value})});const data=await response.json();if(!response.ok)throw Error(data.error);imported=data;render();}catch(e){message(e.message,true);}finally{$('import').disabled=false;}});
-$('export').addEventListener('click',()=>{const quote=v=>'"'+String(v??'').replace(/^[=+@\t\r]/,"'$&").replaceAll('"','""')+'"';const asof=view==='highs'?imported.asOf:snapshot.groups[$('group').value].asOf;const records=[['Rank','Symbol','Series','Last price INR','Day gain percent','High INR','Volume','Traded value','Source timestamp IST'],...visible.map(r=>[r.rank,r.symbol,r.series,r.price,r.gain,r.high,r.volume,r.turnover,asof])];const url=URL.createObjectURL(new Blob(['\ufeff'+records.map(r=>r.map(quote).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download=`nse-${view}.csv`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});
+$('import').addEventListener('click',async()=>{const file=$('file').files[0],date=parseDisplayDate($('trade-date').value);if(!file||!date)return message('Choose a CSV and enter a valid trading date in DD-MM-YYYY format.',true);if(file.size>1500000)return message('Choose a CSV smaller than 1.5 MB.',true);$('import').disabled=true;try{const response=await fetch('/api/import-highs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({csv:await file.text(),date})});const data=await response.json();if(!response.ok)throw Error(data.error);imported=data;render();}catch(e){message(e.message,true);}finally{$('import').disabled=false;}});
+$('export').addEventListener('click',()=>{const quote=v=>'"'+String(v??'').replace(/^[=+@\t\r]/,"'$&").replaceAll('"','""')+'"';const asof=view==='highs'?imported.asOf:snapshot.groups[$('group').value].asOf;const records=[['Rank','Symbol','Series','Last price INR','Day gain percent','High INR','Volume','Traded value','Source timestamp IST'],...visible.map(r=>[r.rank,r.symbol,r.series,r.price,r.gain,r.high,r.volume,r.turnover,formatDateText(asof)])];const url=URL.createObjectURL(new Blob(['\ufeff'+records.map(r=>r.map(quote).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download=`nse-${view}.csv`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});
 load();
 
 $('stock-search-form').addEventListener('submit', async event => {
@@ -89,14 +64,14 @@ $('stock-search-form').addEventListener('submit', async event => {
       data = await response.json();
       if (!response.ok) throw Error(data.error || 'Stock search is temporarily unavailable.');
     }
-    $('stock-search-status').textContent = (data.warning ? data.warning + ' ' : '') + (data.total ? `${data.total} matches${data.total > 30 ? ' · showing the first 30; refine your search for more specific results' : ''}.` : 'No matching equities found. Try a different name or symbol.');
+    $('stock-search-status').textContent = (data.warning ? formatDateText(data.warning) + ' ' : '') + (data.total ? `${data.total} matches${data.total > 30 ? ' · showing the first 30; refine your search for more specific results' : ''}.` : 'No matching equities found. Try a different name or symbol.');
     for (const stock of data.results) {
       const result = document.createElement('article'); result.className = 'stock-result';
       const details = document.createElement('div');
       const title = document.createElement('h3'); title.textContent = stock.name;
       const meta = document.createElement('p'); meta.textContent = `${stock.symbol} · ${stock.series} · ISIN ${stock.isin || 'unavailable'}`;
       const price = document.createElement('p'); price.className = 'quote-note';
-      price.textContent = stock.quote ? `${money(stock.quote.price)} · ${pct(stock.quote.gain)} · Snapshot: ${stock.quote.asOf || 'timestamp unavailable'} IST` : 'Price is not in the saved gainers snapshot. Open NSE for the quote.';
+      price.textContent = stock.quote ? `${money(stock.quote.price)} · ${pct(stock.quote.gain)} · Snapshot: ${formatDateText(stock.quote.asOf) || 'timestamp unavailable'} IST` : 'Price is not in the saved gainers snapshot. Open NSE for the quote.';
       const link = document.createElement('a'); link.textContent = 'View stock on NSE'; link.href = stock.url; link.target = '_blank'; link.rel = 'noopener';
       const researchLink=document.createElement('a');researchLink.textContent='Research stock';researchLink.href='#research/'+encodeURIComponent(stock.symbol);researchLink.className='research-link';details.append(title, meta, price); const actions=document.createElement('div');actions.className='research-actions';actions.append(researchLink,link);result.append(details,actions);$('stock-search-results').append(result);
     }
