@@ -253,7 +253,12 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--port', type=int, default=8765)
     args = parser.parse_args()
-    server = LocalServer(('127.0.0.1', args.port), Handler)
+    try:
+        server = LocalServer(('127.0.0.1', args.port), Handler)
+    except OSError as error:
+        if error.errno in (48, 98, 10048):
+            parser.exit(1, f'Port {args.port} is already in use. Stop the earlier NEX server or run with --port another-number.\n')
+        raise
     print(f'NEX is running at http://127.0.0.1:{args.port} (Ctrl+C to stop)', flush=True)
     try:
         server.serve_forever()
