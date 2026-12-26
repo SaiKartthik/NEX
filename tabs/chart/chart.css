@@ -1,0 +1,6 @@
+.chart-panel { margin: 24px 0; }
+.chart-controls { display: flex; align-items: end; gap: 12px; padding: 0 24px; flex-wrap: wrap; }
+.chart-controls label { max-width: 220px; }
+.chart-status { padding: 8px 24px; }
+#chart-canvas { width: 100%; height: 420px; }
+@media (max-width: 760px) { #chart-canvas { height: 320px; } .chart-controls label { max-width: none; } }

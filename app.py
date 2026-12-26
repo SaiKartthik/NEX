@@ -14,10 +14,12 @@ from common.paths import ROOT
 from common.json_cache import prune_json_cache
 from tabs.market_leaders import market
 
-PANELS = ('market_leaders', 'opportunities', 'stock_research', 'ipo_calendar')
+PANELS = ('market_leaders', 'opportunities', 'stock_research', 'chart', 'ipo_calendar')
 JAVASCRIPT = 'application/javascript; charset=utf-8'
 CSS = 'text/css; charset=utf-8'
 ASSETS = {
+    '/chart.js': ('tabs/chart/chart.js', JAVASCRIPT),
+    '/chart.css': ('tabs/chart/chart.css', CSS),
     '/common.js': ('common/common.js', JAVASCRIPT),
     '/style.css': ('common/style.css', CSS),
     '/pwa.js': ('common/pwa.js', JAVASCRIPT),
@@ -59,7 +61,18 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = self.path.split('?')[0]
-        if path == '/api/opportunities':
+        if path == '/api/chart':
+            from tabs.chart.chart_data import candles
+            params = parse_qs(urlsplit(self.path).query)
+            try:
+                symbol = params.get('symbol', [''])[0].strip().upper()
+                timeframe = params.get('timeframe', ['day'])[0]
+                self.send(200, {'symbol': symbol, 'timeframe': timeframe,
+                                'candles': candles(symbol, timeframe),
+                                'source': 'NSE daily Bhavcopy', 'delayed': True})
+            except ValueError as error:
+                self.send(400, {'error': str(error)})
+        elif path == '/api/opportunities':
             from tabs.opportunities.opportunities import (
                 DEFAULT_MARKET_CAP, analysis_date, market_cap_threshold, session_count, screen, sync_history,
             )

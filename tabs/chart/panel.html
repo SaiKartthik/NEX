@@ -1,0 +1,10 @@
+<section id="chart-deck" hidden>
+  <header><span>PRICE CHART</span><span class="pill">NSE daily history</span></header>
+  <section class="intro"><div><h1>Explore price history.</h1><p>View saved NSE daily reports for a stock.</p></div></section>
+  <section class="table-panel chart-panel">
+    <div class="table-heading"><div><h2>Price chart</h2><p>Daily NSE closing reports · select a symbol and timeframe.</p></div></div>
+    <form id="chart-form" class="chart-controls"><label>NSE symbol<input id="chart-symbol" placeholder="e.g. TCS" required maxlength="30"></label><label>Timeframe<select id="chart-timeframe"><option value="day">Daily</option><option value="week">Weekly</option><option value="month">Monthly</option></select></label><button type="submit">Load chart</button><button type="button" id="chart-reset" class="secondary">Reset view</button></form>
+    <p id="chart-status" class="chart-status" role="status">Enter a symbol to view available daily reports.</p><div id="chart-canvas"></div>
+    <p class="chart-status">Charts by <a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView</a> · Lightweight Charts™</p>
+  </section>
+</section>

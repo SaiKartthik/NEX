@@ -1,0 +1,73 @@
+'use strict';
+
+let chartInstance;
+let candleSeries;
+let volumeSeries;
+let chartRequest = 0;
+const chartCanvas = document.getElementById('chart-canvas');
+const chartStatus = document.getElementById('chart-status');
+
+function chartThemeOptions() {
+  const dark = document.documentElement.dataset.theme === 'dark';
+  const background = dark ? '#0d1423' : '#ffffff';
+  const text = dark ? '#d8e2f2' : '#354055';
+  const grid = dark ? '#29374d' : '#edf0f5';
+  return {
+    layout: {background: {type: 'solid', color: background}, textColor: text, attributionLogo: true},
+    grid: {vertLines: {color: grid}, horzLines: {color: grid}},
+    rightPriceScale: {borderColor: grid},
+    timeScale: {borderColor: grid}
+  };
+}
+
+window.addEventListener('nex-theme-change', () => {
+  if (chartInstance) chartInstance.applyOptions(chartThemeOptions());
+});
+
+async function loadChart(symbol) {
+  const requestId = ++chartRequest;
+  const timeframe = document.getElementById('chart-timeframe').value;
+  chartStatus.textContent = 'Loading locally saved NSE daily reports…';
+  try {
+    if (!window.LightweightCharts) throw Error('Chart library unavailable. Check your internet connection and reload.');
+    const query = new URLSearchParams({symbol, timeframe});
+    const response = await fetch('/api/chart?' + query);
+    const data = await response.json();
+    if (requestId !== chartRequest) return;
+    if (!response.ok) throw Error(data.error || 'Chart data unavailable.');
+    if (!chartInstance) {
+      chartInstance = LightweightCharts.createChart(chartCanvas, {autoSize: true, ...chartThemeOptions()});
+      candleSeries = chartInstance.addSeries(LightweightCharts.CandlestickSeries);
+      volumeSeries = chartInstance.addSeries(LightweightCharts.HistogramSeries, {priceScaleId: ''});
+      volumeSeries.priceScale().applyOptions({scaleMargins: {top: 0.8, bottom: 0}});
+    }
+    candleSeries.setData(data.candles);
+    volumeSeries.setData(data.candles.map(row => ({time: row.time, value: row.volume, color: row.close >= row.open ? '#26a69a80' : '#ef535080'})));
+    if (data.candles.length) chartInstance.timeScale().fitContent();
+    chartStatus.textContent = data.candles.length
+      ? `${symbol} · ${data.candles.length} ${timeframe} candles · Latest session ${formatDateText(data.candles.at(-1).time)} · NSE end-of-day data`
+      : 'No saved OHLCV reports for this symbol. Run an Opportunities analysis to download daily reports.';
+  } catch (error) {
+    if (requestId === chartRequest) chartStatus.textContent = error.message;
+  }
+}
+
+document.getElementById('chart-form').addEventListener('submit', event => {
+  event.preventDefault();
+  loadChart(document.getElementById('chart-symbol').value.trim().toUpperCase());
+});
+document.getElementById('chart-timeframe').addEventListener('change', () => {
+  const symbol = document.getElementById('chart-symbol').value.trim().toUpperCase();
+  if (symbol) loadChart(symbol);
+});
+document.getElementById('chart-reset').addEventListener('click', () => chartInstance?.timeScale().fitContent());
+window.addEventListener('hashchange', () => {
+  const match = location.hash.match(/^#chart\/([A-Za-z0-9&.%-]+)$/);
+  if (!match) return;
+  try {
+    const symbol = decodeURIComponent(match[1]);
+    document.getElementById('chart-symbol').value = symbol;
+    loadChart(symbol);
+  } catch (_) { chartStatus.textContent = 'Invalid stock symbol.'; }
+});
+if (location.hash.startsWith('#chart/')) window.dispatchEvent(new Event('hashchange'));
