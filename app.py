@@ -220,6 +220,13 @@ class LocalServer(ThreadingHTTPServer):
     allow_reuse_address = False
     allow_reuse_port = False
 
+    def handle_error(self, request, client_address):
+        error = sys.exception()
+        if isinstance(error, (ConnectionAbortedError, ConnectionResetError, BrokenPipeError)):
+            print(f'Client disconnected: {client_address[0]}', file=sys.stderr, flush=True)
+            return
+        super().handle_error(request, client_address)
+
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
