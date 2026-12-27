@@ -69,7 +69,7 @@ NSE website endpoints are not a contracted developer feed and can change or deny
 
 ## Sector News
 
-Install the news dependencies with `python -m pip install -r requirements-sector-news.txt` using the Python that starts NEX. Select **Sector News**, choose India or Global coverage, set a date range of up to 91 days, and optionally choose a sector or enter an NSE symbol. **Related news** in Stock Research fills in the stock symbol.
+Install the dependencies with `python -m pip install -r requirements.txt` using the Python that starts NEX. Select **Sector News**, choose India or Global coverage, set a date range of up to 91 days, and optionally choose a sector or enter an NSE symbol. **Related news** in Stock Research fills in the stock symbol.
 
 Google News RSS search through `gnews` provides dated search results. The CNBC feed through `fin-news` provides recent headlines. These feeds supply partial coverage, and some publisher links go through Google News. NEX groups similar headlines with TF-IDF cosine similarity, keeps the original source links and timestamps, and uses keyword rules to report indicative sentiment, companies, event types and an explicit event date when available.
 

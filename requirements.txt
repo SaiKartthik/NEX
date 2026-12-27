@@ -1,1 +1,4 @@
 beautifulsoup4>=4.12,<5
+fin-news==0.1.2
+gnews==0.8.6
+scikit-learn>=1.5,<2
