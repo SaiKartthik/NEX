@@ -18,7 +18,7 @@ function renderIpos() {
     for(const [i,value] of [row.name,row.status,ipoDate(row.start),ipoDate(row.end),row.priceBand||'Not supplied',ipoIssueSize(row.issueSize),row.securityType||'Not supplied',row.lotSize||'Not supplied'].entries()){
       const td=document.createElement('td');
       if(i===0){const a=document.createElement('a');a.textContent=value;a.href=row.url;a.target='_blank';a.rel='noopener';a.className='symbol';td.append(a);const sub=document.createElement('span');sub.className='series';sub.textContent=[row.symbol,row.description].filter(Boolean).join(' · ');td.append(sub);}
-      else {td.textContent=value;if(i===1)td.className=row.status==='Current'?'positive':'';}
+      else {td.textContent=value;if(i===1 && row.status==='Current')td.className='ipo-current';}
       tr.append(td);
     }ipoEl('ipo-rows').append(tr);
   }

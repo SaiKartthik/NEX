@@ -3,15 +3,20 @@
 let chartInstance;
 let candleSeries;
 let volumeSeries;
+let averageSeries;
+let chartIndicators = {};
 let chartRequest = 0;
 const chartCanvas = document.getElementById('chart-canvas');
 const chartStatus = document.getElementById('chart-status');
 
+function chartColor(name) {
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+}
+
 function chartThemeOptions() {
-  const dark = document.documentElement.dataset.theme === 'dark';
-  const background = dark ? '#0d1423' : '#ffffff';
-  const text = dark ? '#d8e2f2' : '#354055';
-  const grid = dark ? '#29374d' : '#edf0f5';
+  const background = chartColor('--surface');
+  const text = chartColor('--text-primary');
+  const grid = chartColor('--border');
   return {
     layout: {background: {type: 'solid', color: background}, textColor: text, attributionLogo: true},
     grid: {vertLines: {color: grid}, horzLines: {color: grid}},
@@ -37,12 +42,25 @@ async function loadChart(symbol) {
     if (!response.ok) throw Error(data.error || 'Chart data unavailable.');
     if (!chartInstance) {
       chartInstance = LightweightCharts.createChart(chartCanvas, {autoSize: true, ...chartThemeOptions()});
-      candleSeries = chartInstance.addSeries(LightweightCharts.CandlestickSeries);
+      const up = chartColor('--bullish');
+      const down = chartColor('--bearish');
+      candleSeries = chartInstance.addSeries(LightweightCharts.CandlestickSeries, {
+        upColor: up, downColor: down,
+        borderUpColor: up, borderDownColor: down,
+        wickUpColor: up, wickDownColor: down
+      });
       volumeSeries = chartInstance.addSeries(LightweightCharts.HistogramSeries, {priceScaleId: ''});
       volumeSeries.priceScale().applyOptions({scaleMargins: {top: 0.8, bottom: 0}});
+      averageSeries = chartInstance.addSeries(LightweightCharts.LineSeries, {lineWidth: 2});
     }
+    chartIndicators = data.indicators || {};
+    updateAverage();
     candleSeries.setData(data.candles);
-    volumeSeries.setData(data.candles.map(row => ({time: row.time, value: row.volume, color: row.close >= row.open ? '#26a69a80' : '#ef535080'})));
+    const volumeUp = chartColor('--volume-up');
+    const volumeDown = chartColor('--volume-down');
+    volumeSeries.setData(data.candles.map(row => ({
+      time: row.time, value: row.volume, color: row.close >= row.open ? volumeUp : volumeDown
+    })));
     if (data.candles.length) chartInstance.timeScale().fitContent();
     chartStatus.textContent = data.candles.length
       ? `${symbol} · ${data.candles.length} ${timeframe} candles · Latest session ${formatDateText(data.candles.at(-1).time)} · NSE end-of-day data`
@@ -52,6 +70,15 @@ async function loadChart(symbol) {
   }
 }
 
+function updateAverage() {
+  const selected = document.getElementById('chart-indicator').value;
+  if (averageSeries) {
+    const colors = {EMA20:'--ema-20', EMA50:'--ema-50', EMA200:'--ema-200', VWAP:'--vwap', Bollinger:'--bollinger'};
+    averageSeries.applyOptions({color: chartColor(colors[selected] || '--ai-accent')});
+    averageSeries.setData(chartIndicators[selected] || []);
+  }
+}
+document.getElementById('chart-indicator').addEventListener('change', updateAverage);
 document.getElementById('chart-form').addEventListener('submit', event => {
   event.preventDefault();
   loadChart(document.getElementById('chart-symbol').value.trim().toUpperCase());

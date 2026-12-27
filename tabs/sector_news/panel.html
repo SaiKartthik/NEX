@@ -1,0 +1,31 @@
+<section id="sector-news-deck" hidden>
+  <header><span>SECTOR NEWS</span></header>
+  <section class="intro"><div><h1>Sector news intelligence</h1><p>Follow company and industry developments, grouped into events and compared with saved NSE sessions.</p></div></section>
+  <section class="stock-search-panel">
+    <form id="news-form">
+      <label>Sector<select id="news-sector"><option value="">All sectors</option></select></label>
+      <label>NSE symbol<input id="news-symbol" maxlength="30" placeholder="Optional, e.g. TCS"></label>
+      <label>Coverage<select id="news-region"><option value="india">India</option><option value="global">Global</option></select></label>
+      <label>From (DD-MM-YYYY)<input id="news-start" maxlength="10" placeholder="DD-MM-YYYY" required></label>
+      <label>To (DD-MM-YYYY)<input id="news-end" maxlength="10" placeholder="DD-MM-YYYY" required></label>
+      <button id="news-load" type="submit" disabled>Analyze news</button>
+    </form>
+  </section>
+  <p id="news-status" class="data-status" role="status" aria-live="polite">Choose a period to analyze available news.</p>
+  <div id="news-results" hidden>
+    <section class="stock-search-panel intelligence-card"><h2>Period summary</h2><p id="news-summary"></p><p id="news-feeds"></p></section>
+    <div class="news-distributions">
+      <section class="stock-search-panel"><h2>Indicative sentiment</h2><p>Article counts</p><ul id="news-sentiment"></ul></section>
+      <section class="stock-search-panel"><h2>Event categories</h2><p>Distinct events</p><ul id="news-categories"></ul></section>
+      <section class="stock-search-panel"><h2>Company mentions</h2><p>Distinct events per company</p><ul id="news-companies"></ul></section>
+      <section class="stock-search-panel"><h2>Common industry developments</h2><p>Distinct events per term</p><ul id="news-topics"></ul></section>
+    </div>
+    <section><h2>News timeline</h2><div id="news-timeline" class="news-timeline"></div></section>
+    <section class="table-panel">
+      <div class="table-heading"><div><h2>NSE session comparison</h2><p id="news-market-note"></p></div></div>
+      <div class="table-scroll"><table><thead><tr><th>Trading session</th><th>News events</th><th>Equal-weight return</th><th>Advancing stocks</th><th>Volume change</th><th>Matched stocks</th><th>Mentioned stocks</th></tr></thead><tbody id="news-market-rows"></tbody></table></div>
+      <p id="news-market-empty" class="chart-status"></p>
+      <ul id="news-correlations" class="news-correlations"></ul>
+    </section>
+  </div>
+</section>

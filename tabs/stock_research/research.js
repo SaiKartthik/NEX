@@ -12,6 +12,7 @@ function renderResearch(data){
   researchData=data;rEl('research-content').hidden=false;
   rEl('research-name').textContent=data.name;
   rEl('research-chart-link').href='#chart/'+encodeURIComponent(data.symbol);
+  rEl('research-news-link').href='#sector-news/'+encodeURIComponent(data.symbol);
   const fetched=formatIstTimestamp(data.fetchedAt);
   rEl('research-provenance').textContent=`${data.symbol} · Source quote: ${formatDateText(data.asOf)||'not supplied'} · Retrieved ${fetched}`;
   rEl('research-source').href=data.source;

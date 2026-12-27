@@ -1,4 +1,4 @@
-#opportunities-deck .worksheet{margin-top:24px}#opportunities-deck .worksheet form{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch;gap:14px}#opportunities-deck .worksheet textarea{width:100%;min-height:80px;background:#fbfcfe;border:1px solid #dfe3eb;border-radius:6px;color:#354055;padding:10px 12px;font:inherit;resize:vertical}#opportunities-deck .worksheet label:nth-child(n+6){grid-column:1/-1}#opportunities-deck .worksheet form button{justify-self:start}#worksheet-list{display:grid;gap:10px;margin-top:18px}#worksheet-list article{padding:15px}#worksheet-list h3{margin:0 0 7px}html[data-theme="dark"] #opportunities-deck .worksheet textarea{background:#101a2b;color:#edf1f9;border-color:#40516c}@media(max-width:760px){#opportunities-deck .worksheet form{grid-template-columns:1fr 1fr}#opportunities-deck .worksheet label:nth-child(-n+2),#opportunities-deck .worksheet label:nth-child(n+6){grid-column:1/-1}}
+#opportunities-deck .worksheet{margin-top:24px}#opportunities-deck .worksheet form{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch;gap:14px}#opportunities-deck .worksheet textarea{width:100%;min-height:80px;resize:vertical}#opportunities-deck .worksheet label:nth-child(n+6){grid-column:1/-1}#opportunities-deck .worksheet form button{justify-self:start}#worksheet-list{display:grid;gap:10px;margin-top:18px}#worksheet-list article{padding:15px}#worksheet-list h3{margin:0 0 7px}@media(max-width:760px){#opportunities-deck .worksheet form{grid-template-columns:1fr 1fr}#opportunities-deck .worksheet label:nth-child(-n+2),#opportunities-deck .worksheet label:nth-child(n+6){grid-column:1/-1}}
 .opportunities-help { position: relative; flex: 0 0 auto; }
 .opportunities-help summary {
   display: grid;
@@ -11,7 +11,7 @@
   font-weight: 700;
 }
 .opportunities-help summary::-webkit-details-marker { display: none; }
-.opportunities-help summary:focus-visible { outline: 3px solid #a99bea; outline-offset: 3px; }
+.opportunities-help summary:focus-visible { outline: 3px solid var(--primary); outline-offset: 3px; }
 .opportunities-help > .stock-search-panel {
   position: absolute;
   z-index: 2;
@@ -26,14 +26,14 @@
   margin: -8px 0 16px;
   overflow: hidden;
   border-radius: 6px;
-  background: #a99bea44;
+  background: var(--indigo-soft);
 }
 .opportunities-progress > span {
   display: block;
   width: 0;
   height: 100%;
   border-radius: inherit;
-  background: #8068eb;
+  background: var(--primary);
 }
 .opportunities-progress.indeterminate > span { width: 35%; }
 @media (prefers-reduced-motion: no-preference) {

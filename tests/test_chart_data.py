@@ -4,9 +4,17 @@ from pathlib import Path
 from unittest.mock import patch
 
 from tabs.chart import chart_data
+from tabs.chart.indicators import ema, sma
 
 
 class ChartDataTests(unittest.TestCase):
+    def test_moving_averages_seed_and_warmup(self):
+        self.assertEqual(sma([1, 2, 3, 4, 5], 3), [None, None, 2, 3, 4])
+        self.assertEqual(ema([1, 2, 3, 4, 5], 3), [None, None, 2, 3, 4])
+        self.assertEqual(ema([1, 2], 3), [None, None])
+        with self.assertRaises(ValueError):
+            sma([1], 0)
+
     def test_daily_and_weekly_ohlcv(self):
         with tempfile.TemporaryDirectory() as folder, patch.object(chart_data, 'CSV_DIR', Path(folder)):
             for day, opening, high, low, close, volume in [

@@ -1,8 +1,8 @@
-const CACHE = 'nex-shell-v25';
+const CACHE = 'nex-shell-v30';
 const SHELL = [
   '/', '/common.js', '/style.css', '/pwa.js', '/icon.png', '/manifest.webmanifest',
   '/app.js', '/market.css', '/ipo.js', '/ipo.css', '/research.js', '/research.css',
-  '/opportunities.js', '/opportunities.css', '/chart.js', '/chart.css'
+  '/opportunities.js', '/opportunities.css', '/chart.js', '/chart.css', '/sector-news.js', '/sector-news.css'
 ];
 
 self.addEventListener('install', event => {

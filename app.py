@@ -1,6 +1,7 @@
 """Local NSE research dashboard HTTP server."""
 import argparse
 import csv
+import importlib.util
 import json
 import sqlite3
 import sys
@@ -14,10 +15,12 @@ from common.paths import ROOT
 from common.json_cache import prune_json_cache
 from tabs.market_leaders import market
 
-PANELS = ('market_leaders', 'opportunities', 'stock_research', 'chart', 'ipo_calendar')
+PANELS = ('market_leaders', 'opportunities', 'stock_research', 'chart', 'sector_news', 'ipo_calendar')
 JAVASCRIPT = 'application/javascript; charset=utf-8'
 CSS = 'text/css; charset=utf-8'
 ASSETS = {
+    '/sector-news.js': ('tabs/sector_news/news.js', JAVASCRIPT),
+    '/sector-news.css': ('tabs/sector_news/style.css', CSS),
     '/chart.js': ('tabs/chart/chart.js', JAVASCRIPT),
     '/chart.css': ('tabs/chart/chart.css', CSS),
     '/common.js': ('common/common.js', JAVASCRIPT),
@@ -61,14 +64,38 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = self.path.split('?')[0]
-        if path == '/api/chart':
+        if path == '/api/sector-news/sectors':
+            from tabs.sector_news.rules import SECTORS
+            self.send(200, {'sectors': sorted(SECTORS)})
+        elif path == '/api/sector-news':
+            from tabs.sector_news.engine import news
+            try:
+                if not all(importlib.util.find_spec(module) for module in ('gnews', 'finnews', 'sklearn')):
+                    raise ImportError('Sector News dependencies are missing.')
+                self.send(200, news(parse_qs(urlsplit(self.path).query, keep_blank_values=True)))
+            except ValueError as error:
+                self.send(400, {'error': str(error)})
+            except BlockingIOError as error:
+                self.send(503, {'error': str(error)})
+            except ImportError:
+                self.send(503, {'error': 'Sector News dependencies are missing. Run python -m pip install -r requirements-sector-news.txt with the Python that runs NEX.'})
+        elif path == '/api/chart':
             from tabs.chart.chart_data import candles
+            from tabs.chart.indicators import ema, sma
             params = parse_qs(urlsplit(self.path).query)
             try:
                 symbol = params.get('symbol', [''])[0].strip().upper()
                 timeframe = params.get('timeframe', ['day'])[0]
+                rows = candles(symbol, timeframe)
+                closes = [row['close'] for row in rows]
+                indicators = {f'{kind}{period}': [
+                    {'time': row['time'], 'value': value}
+                    for row, value in zip(rows, calculate(closes, period)) if value is not None
+                ] for kind, calculate, periods in [('EMA', ema, (9, 20, 50, 100, 200)),
+                                                   ('SMA', sma, (20, 50, 100, 200))]
+                  for period in periods}
                 self.send(200, {'symbol': symbol, 'timeframe': timeframe,
-                                'candles': candles(symbol, timeframe),
+                                'candles': rows, 'indicators': indicators,
                                 'source': 'NSE daily Bhavcopy', 'delayed': True})
             except ValueError as error:
                 self.send(400, {'error': str(error)})

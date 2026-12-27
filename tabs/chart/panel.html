@@ -4,7 +4,10 @@
   <section class="table-panel chart-panel">
     <div class="table-heading"><div><h2>Price chart</h2><p>Daily NSE closing reports · select a symbol and timeframe.</p></div></div>
     <form id="chart-form" class="chart-controls"><label>NSE symbol<input id="chart-symbol" placeholder="e.g. TCS" required maxlength="30"></label><label>Timeframe<select id="chart-timeframe"><option value="day">Daily</option><option value="week">Weekly</option><option value="month">Monthly</option></select></label><button type="submit">Load chart</button><button type="button" id="chart-reset" class="secondary">Reset view</button></form>
-    <p id="chart-status" class="chart-status" role="status">Enter a symbol to view available daily reports.</p><div id="chart-canvas"></div>
+    <div class="chart-controls"><label>Moving average<select id="chart-indicator"><option value="">None</option><option>EMA9</option><option>EMA20</option><option>EMA50</option><option>EMA100</option><option>EMA200</option><option>SMA20</option><option>SMA50</option><option>SMA100</option><option>SMA200</option></select></label></div>
+    <p id="chart-status" class="chart-status" role="status">Enter a symbol to view available daily reports.</p>
+    <ul class="chart-legend" aria-label="Chart legend"><li class="positive">↑ Up or flat session</li><li class="negative">↓ Down session</li></ul>
+    <div id="chart-canvas"></div>
     <p class="chart-status">Charts by <a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView</a> · Lightweight Charts™</p>
   </section>
 </section>

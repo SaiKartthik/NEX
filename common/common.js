@@ -8,7 +8,7 @@ function applyTheme() {
   document.documentElement.dataset.theme = theme;
   themeButton.textContent = theme === 'dark' ? 'Light mode' : 'Dark mode';
   themeButton.setAttribute('aria-label', `Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`);
-  document.querySelector('meta[name="theme-color"]').content = theme === 'dark' ? '#0d1423' : '#151c2d';
+  document.querySelector('meta[name="theme-color"]').content = getComputedStyle(document.documentElement).getPropertyValue('--sidebar-bg').trim();
   window.dispatchEvent(new CustomEvent('nex-theme-change', {detail: {theme}}));
 }
 themeButton.addEventListener('click', () => {
@@ -94,6 +94,7 @@ const deckTitles = {
   market: 'Market leaders',
   opportunities: 'Opportunities',
   chart: 'Price chart',
+  'sector-news': 'Sector News',
   ipos: 'IPO Calendar',
   research: 'Stock research'
 };
