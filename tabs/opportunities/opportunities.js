@@ -23,6 +23,9 @@ async function loadOpportunities() {
   input.disabled=true;
   daysInput.disabled=true;
   capInput.disabled=true;
+  oEl('opportunities-results').hidden=true;
+  oEl('opportunities-sectors').hidden=true;
+  oEl('opportunities-history').textContent='Checking the latest available NSE report for this date.';
   showOpportunityProgress({phase:'checking',message:'Checking saved files…'});
   try {
     const updated=await readOpportunities(path);
@@ -31,7 +34,11 @@ async function loadOpportunities() {
     }
     renderOpportunities(updated);
     return updated;
-  } catch(error){oNotice(error.message,true);return null;}
+  } catch(error){
+    oEl('opportunities-history').textContent='No results for this analysis.';
+    oNotice(error.message,true);
+    return null;
+  }
   finally {
     oEl('opportunities-progress').hidden=true;
     button.disabled=false;
@@ -147,7 +154,7 @@ function renderOpportunities(data) {
     }
     oEl('opportunities-empty').hidden=stocks.length>0;
     oEl('opportunities-empty').textContent=data.sessions<data.requiredSessions?'More daily reports are needed. Check the download message above.':'No stocks meet the current screen.';
-    oNotice(data.warning||'Screen updated from locally saved NSE history.',Boolean(data.warning));
+    oNotice(data.warning||'Screen updated through the latest available NSE report.',Boolean(data.warning));
     if(window.matchMedia('(prefers-reduced-motion: no-preference)').matches) {
       for(const id of ['opportunities-sectors','opportunities-rows']) {
         const section=oEl(id);

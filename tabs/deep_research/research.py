@@ -45,7 +45,7 @@ def backfill_history(on_progress):
     # Keep a prior close for the first daily comparison as well as the monthly baseline.
     padding = research_setting('baseline_padding_days', 14, 1, 31)
     first_report = min(months[0], start - timedelta(days=padding))
-    available, warning = opportunities.sync_history(end, None, start=first_report, on_progress=on_progress)
+    available, warning, _ = opportunities.sync_history(end, None, start=first_report, on_progress=on_progress)
     opportunities.prune_sqlite_history(compact=False)
     return {'warning': warning, 'reportsReady': available}
 

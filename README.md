@@ -66,6 +66,8 @@ The `[deep_research]` section of `config.toml` controls the daily lookback (365 
 
 Open **Opportunities**, enter an ending date in `DD-MM-YYYY`, set a trading-session count from 2 to 365, and select **Analyze**. The default is 21 sessions. NEX downloads missing daily NSE equity reports as needed, saves CSVs under `Database/`, and indexes imported equity data in SQLite under `data/`. Existing saved reports are reused. The screen can filter by market capitalization and ranks qualifying stocks and sectors by the configured rules.
 
+Each analysis checks for the latest published daily NSE report on or before its selected ending date. If a report has yet to be published, NEX shows the preceding available session and its date. If NSE cannot be reached to confirm a required report, the analysis shows a retry message.
+
 The decision worksheet stores a thesis, holding period, price scenarios and risks in the current browser's local storage. It is a place to record assumptions, not a forecast or shared account database.
 
 ### Retention defaults

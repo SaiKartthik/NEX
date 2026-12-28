@@ -8,7 +8,6 @@ import threading
 import time
 import zipfile
 from collections import Counter
-from concurrent.futures import Future, wait
 from contextlib import closing, nullcontext
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -34,14 +33,16 @@ MAX_SQLITE_SESSIONS = RETENTION['sqlite_sessions']
 DEFAULT_MARKET_CAP = SETTINGS['default_market_cap_crore']
 CSV_NAME = re.compile(r'BhavCopy_NSE_CM_0_0_0_\d{8}_F_0000\.csv\Z')
 DOWNLOAD_LOCK = threading.Lock()
-ANALYSIS_LOCK = threading.Lock()
-ACTIVE_ANALYSES = {}
 # Remember missing archives briefly so holidays do not trigger repeated downloads.
 MISSING_ARCHIVES = {}
 SCHEMA = '''CREATE TABLE IF NOT EXISTS prices (
     date TEXT NOT NULL, symbol TEXT NOT NULL, series TEXT NOT NULL,
     close REAL NOT NULL, volume REAL, turnover REAL, imported_at TEXT NOT NULL,
     PRIMARY KEY (date, symbol, series))'''
+
+
+class HistoryUnavailable(RuntimeError):
+    """The current request could not verify the NSE reports it needs."""
 
 
 def prune_csv_cache(now=None):
@@ -222,7 +223,7 @@ def download_day(day, *, allow_network=True, on_download=None):
     legacy = DATA / 'downloads' / name
     if legacy.is_file():
         return legacy.read_text(encoding='utf-8-sig')
-    if not allow_network or day.weekday() >= 5:
+    if not allow_network:
         return None
     if on_download:
         on_download()
@@ -244,7 +245,8 @@ def download_day(day, *, allow_network=True, on_download=None):
         return archive.read(entry).decode('utf-8-sig')
 
 
-def fetch_and_index_day(day, db, destination, deadline, on_progress, available, sessions):
+def fetch_and_index_day(day, db, destination, deadline, on_progress, available, sessions,
+                        *, recheck_archive=False):
     """Fetch and publish one missing report, sharing it with other requests."""
     if DOWNLOAD_LOCK.locked() and on_progress:
         on_progress('waiting', f'Waiting to check NSE for the {day} report.', available, sessions)
@@ -260,7 +262,8 @@ def fetch_and_index_day(day, db, destination, deadline, on_progress, available, 
                 if connection.execute('SELECT 1 FROM prices WHERE date = ? LIMIT 1',
                                       (day.isoformat(),)).fetchone():
                     return True, False
-        if MISSING_ARCHIVES.get(day, 0) > time.monotonic() and not destination.is_file():
+        if (not recheck_archive and MISSING_ARCHIVES.get(day, 0) > time.monotonic()
+                and not destination.is_file()):
             return False, False
         downloaded = False
 
@@ -296,7 +299,8 @@ def fetch_and_index_day(day, db, destination, deadline, on_progress, available, 
         DOWNLOAD_LOCK.release()
 
 
-def sync_history(cutoff, sessions, *, start=None, on_progress=None, db=None, allow_network=True):
+def sync_history(cutoff, sessions, *, start=None, on_progress=None, db=None, allow_network=True,
+                 require_latest=False):
     """Reuse saved reports and fill gaps by session count or a fixed calendar range."""
     db = DB if db is None else db
     span = (cutoff - start).days + 1 if start is not None else min(sessions * 2 + 30, cutoff.toordinal())
@@ -312,6 +316,7 @@ def sync_history(cutoff, sessions, *, start=None, on_progress=None, db=None, all
 
     deadline = time.monotonic() + SETTINGS['download_budget_seconds']
     available = 0
+    latest = None
     warning = None
     rate_limited = False
     reached_budget = False
@@ -326,19 +331,27 @@ def sync_history(cutoff, sessions, *, start=None, on_progress=None, db=None, all
                 if text is not None:
                     import_csv(text, key, replace=False, db=db)
                     ready = True
-                elif allow_network and not rate_limited and day.weekday() < 5:
+                elif allow_network and not rate_limited and (day.weekday() < 5 or require_latest and latest is None):
                     if time.monotonic() < deadline:
                         CSV_DIR.mkdir(exist_ok=True)
                         destination = CSV_DIR / f'BhavCopy_NSE_CM_0_0_0_{day:%Y%m%d}_F_0000.csv'
                         ready, downloaded = fetch_and_index_day(
-                            day, db, destination, deadline, on_progress, available, sessions)
-                    reached_budget |= not ready and time.monotonic() >= deadline
+                            day, db, destination, deadline, on_progress, available, sessions,
+                            recheck_archive=require_latest and latest is None)
+                    if not ready and time.monotonic() >= deadline:
+                        if require_latest:
+                            raise HistoryUnavailable(f'Timed out checking the NSE report for {key}. Select Analyze to retry.')
+                        reached_budget = True
         except (OSError, ValueError, KeyError, csv.Error, zipfile.BadZipFile) as error:
+            if require_latest:
+                raise HistoryUnavailable(f'Could not verify the NSE report for {key}. Select Analyze to retry.') from error
             rate_limited = rate_limited or getattr(error, 'code', None) == 429
             if not warning:
                 warning = f'Could not fetch or index the NSE report for {key} ({getattr(error, "code", type(error).__name__)}).'
         if not ready:
             continue
+        if latest is None:
+            latest = key
         available += 1
         if on_progress and (start is None or downloaded or available % 20 == 0):
             action = 'Downloaded' if downloaded else 'Using saved report'
@@ -349,38 +362,11 @@ def sync_history(cutoff, sessions, *, start=None, on_progress=None, db=None, all
     if available < sessions and reached_budget:
         detail = 'The NSE download time limit was reached. Retry to continue with the saved reports.'
         warning = ' '.join(filter(None, (warning, detail)))
-    return available, warning
+    return available, warning, latest
 
 
 def analyze(cutoff, sessions, min_market_cap, *, local=False, on_progress=None):
-    """Share an in-flight analysis only when all request parameters match."""
-    key = (cutoff, sessions, min_market_cap, local)
-    with ANALYSIS_LOCK:
-        result = ACTIVE_ANALYSES.get(key)
-        leader = result is None
-        if leader:
-            result = ACTIVE_ANALYSES[key] = Future()
-    if not leader:
-        while not result.done():
-            if on_progress:
-                on_progress('waiting', 'An identical analysis is running. This tab will receive the same result.')
-            wait([result], timeout=5)
-        # Each route can add response metadata without modifying the shared result.
-        return result.result().copy()
-
-    try:
-        data = run_analysis(cutoff, sessions, min_market_cap, local=local, on_progress=on_progress)
-        result.set_result(data)
-        return data.copy()
-    except BaseException as error:
-        result.set_exception(error)
-        raise
-    finally:
-        with ANALYSIS_LOCK:
-            del ACTIVE_ANALYSES[key]
-
-
-def run_analysis(cutoff, sessions, min_market_cap, *, local, on_progress):
+    """Check report freshness independently and coordinate only missing file downloads."""
     workspace = TemporaryDirectory() if sessions > MAX_SQLITE_SESSIONS else nullcontext()
     with workspace as directory:
         db = Path(directory) / 'analysis.sqlite3' if directory else None
@@ -390,20 +376,16 @@ def run_analysis(cutoff, sessions, min_market_cap, *, local, on_progress):
                 with closing(sqlite3.connect(db)) as target:
                     source.backup(target)
         warning = None
+        latest = None
         if db is not None or not local:
-            # A cached request can finish even if another request is fetching from NSE.
-            if local or DOWNLOAD_LOCK.locked():
-                available, warning = sync_history(cutoff, sessions, on_progress=on_progress, db=db, allow_network=False)
-                if not local and available == sessions:
-                    warning = 'Analysis used saved reports while another request was downloading.'
-            else:
-                available = 0
-            if not local and available < sessions:
-                _, warning = sync_history(cutoff, sessions, on_progress=on_progress, db=db)
+            _, warning, latest = sync_history(cutoff, sessions, on_progress=on_progress, db=db,
+                                              allow_network=not local, require_latest=not local)
         if on_progress:
             on_progress('coverage', 'Checking saved report coverage…')
         result = screen(cutoff=cutoff, sessions=sessions, min_market_cap=min_market_cap, db=db,
                         on_progress=on_progress)
+        if not local and latest and (not result['asOf'] or result['asOf'] < latest):
+            raise HistoryUnavailable('Saved history changed during analysis. Select Analyze to verify the latest report again.')
     if db is None and not local:
         if on_progress:
             on_progress('cleanup', 'Applying saved history retention…')

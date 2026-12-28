@@ -129,7 +129,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send(200, opportunity_settings())
         elif path == '/api/opportunities':
             from tabs.opportunities.opportunities import (
-                DEFAULT_MARKET_CAP, SETTINGS, analysis_date, analyze, market_cap_threshold, session_count,
+                DEFAULT_MARKET_CAP, SETTINGS, HistoryUnavailable, analysis_date, analyze,
+                market_cap_threshold, session_count,
             )
             streaming = False
             connected = True
@@ -188,6 +189,12 @@ class Handler(BaseHTTPRequestHandler):
                     emit({'type': 'result', 'data': result})
                 else:
                     self.send(200, result)
+            except HistoryUnavailable as error:
+                self.log_error('Could not verify current Opportunities history: %s', error.__cause__ or error)
+                if streaming:
+                    emit({'type': 'error', 'message': str(error)})
+                else:
+                    self.send(503, {'error': str(error)})
             except ValueError as error:
                 if streaming:
                     emit({'type': 'error', 'message': str(error)})
