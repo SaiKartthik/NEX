@@ -5,6 +5,8 @@ import importlib.util
 import json
 import sqlite3
 import sys
+import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -131,14 +133,28 @@ class Handler(BaseHTTPRequestHandler):
             )
             streaming = False
             connected = True
+            stream_lock = threading.Lock()
+            stream_done = threading.Event()
+            heartbeat = None
+            last_event = time.monotonic()
 
             def emit(event):
-                nonlocal connected
-                if streaming and connected:
-                    try:
-                        self.stream_event(event)
-                    except OSError:
-                        connected = False
+                nonlocal connected, last_event
+                with stream_lock:
+                    if streaming and connected and not stream_done.is_set():
+                        try:
+                            self.stream_event(event)
+                            last_event = time.monotonic()
+                        except OSError:
+                            connected = False
+                            stream_done.set()
+
+            def keep_stream_alive():
+                # Screening, reference lookups and SQLite cleanup can be quiet for a while.
+                interval = max(0.1, min(10, SETTINGS['progress_timeout_seconds'] / 3))
+                while not stream_done.wait(interval):
+                    if time.monotonic() - last_event >= interval:
+                        emit({'type': 'heartbeat'})
 
             def report(phase, message, completed=0, total=0):
                 self.log_message('%s', message)
@@ -151,15 +167,19 @@ class Handler(BaseHTTPRequestHandler):
                 sessions = session_count(params['days'][0]) if 'days' in params else session_count()
                 min_market_cap = market_cap_threshold(params.get('minMarketCap', [DEFAULT_MARKET_CAP])[0])
                 if params.get('progress') == ['1']:
+                    self.connection.settimeout(15)
                     self.send_response(200)
                     self.send_header('Content-Type', 'application/x-ndjson; charset=utf-8')
                     self.send_header('Cache-Control', 'no-store')
                     self.send_header('X-Content-Type-Options', 'nosniff')
+                    self.send_header('X-Accel-Buffering', 'no')
                     self.send_header('Connection', 'close')
                     self.end_headers()
                     self.close_connection = True
                     streaming = True
                     emit({'type': 'progress', 'phase': 'checking', 'message': 'Checking saved files…'})
+                    heartbeat = threading.Thread(target=keep_stream_alive, daemon=True)
+                    heartbeat.start()
                 result = analyze(cutoff, sessions, min_market_cap, local=params.get('local') == ['1'],
                                  on_progress=report)
                 result['minMarketCap'] = min_market_cap
@@ -173,12 +193,17 @@ class Handler(BaseHTTPRequestHandler):
                     emit({'type': 'error', 'message': str(error)})
                 else:
                     self.send(400, {'error': str(error)})
-            except (sqlite3.Error, OSError):
+            except (sqlite3.Error, OSError) as error:
+                self.log_error('Opportunities analysis failed (%s): %s', type(error).__name__, error)
                 message = 'Could not access local market history. Check NEX’s data folder and available storage.'
                 if streaming:
                     emit({'type': 'error', 'message': message})
                 else:
                     self.send(500, {'error': message})
+            finally:
+                stream_done.set()
+                if heartbeat is not None:
+                    heartbeat.join()
         elif path in ('/api/research', '/api/research/deals'):
             from tabs.stock_research.research import research, latest_deals, valid_symbol
             params = parse_qs(urlsplit(self.path).query)

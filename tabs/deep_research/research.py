@@ -41,12 +41,12 @@ def history_period():
 def backfill_history(on_progress):
     """Fill shared NSE history before the browser reloads its selected stock."""
     start, end, months = history_period()
-    opportunities.prune_sqlite_history()
+    opportunities.prune_sqlite_history(compact=False)
     # Keep a prior close for the first daily comparison as well as the monthly baseline.
     padding = research_setting('baseline_padding_days', 14, 1, 31)
     first_report = min(months[0], start - timedelta(days=padding))
     available, warning = opportunities.sync_history(end, None, start=first_report, on_progress=on_progress)
-    opportunities.prune_sqlite_history()
+    opportunities.prune_sqlite_history(compact=False)
     return {'warning': warning, 'reportsReady': available}
 
 

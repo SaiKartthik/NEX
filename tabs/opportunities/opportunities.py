@@ -8,10 +8,9 @@ import threading
 import time
 import zipfile
 from collections import Counter
+from concurrent.futures import Future, wait
 from contextlib import closing, nullcontext
 from datetime import date, datetime, timedelta, timezone
-from itertools import groupby
-from operator import itemgetter
 from pathlib import Path
 from tempfile import NamedTemporaryFile, TemporaryDirectory
 from urllib.error import HTTPError
@@ -35,6 +34,8 @@ MAX_SQLITE_SESSIONS = RETENTION['sqlite_sessions']
 DEFAULT_MARKET_CAP = SETTINGS['default_market_cap_crore']
 CSV_NAME = re.compile(r'BhavCopy_NSE_CM_0_0_0_\d{8}_F_0000\.csv\Z')
 DOWNLOAD_LOCK = threading.Lock()
+ANALYSIS_LOCK = threading.Lock()
+ACTIVE_ANALYSES = {}
 # Remember missing archives briefly so holidays do not trigger repeated downloads.
 MISSING_ARCHIVES = {}
 SCHEMA = '''CREATE TABLE IF NOT EXISTS prices (
@@ -73,7 +74,7 @@ def prune_csv_cache(now=None):
     return min(len(files), MAX_CSV_FILES)
 
 
-def prune_sqlite_history(now=None):
+def prune_sqlite_history(now=None, *, compact=True):
     """Apply the configured age and session limits to imported prices."""
     if not DB.exists():
         return 0
@@ -99,7 +100,8 @@ def prune_sqlite_history(now=None):
                 )
             """, (MAX_SQLITE_SESSIONS,))
             removed = connection.total_changes - before
-        if removed:
+        # Runtime requests can reuse freed pages. Full compaction can wait for startup.
+        if removed and compact:
             connection.execute('VACUUM')
         return removed
 
@@ -351,6 +353,34 @@ def sync_history(cutoff, sessions, *, start=None, on_progress=None, db=None, all
 
 
 def analyze(cutoff, sessions, min_market_cap, *, local=False, on_progress=None):
+    """Share an in-flight analysis only when all request parameters match."""
+    key = (cutoff, sessions, min_market_cap, local)
+    with ANALYSIS_LOCK:
+        result = ACTIVE_ANALYSES.get(key)
+        leader = result is None
+        if leader:
+            result = ACTIVE_ANALYSES[key] = Future()
+    if not leader:
+        while not result.done():
+            if on_progress:
+                on_progress('waiting', 'An identical analysis is running. This tab will receive the same result.')
+            wait([result], timeout=5)
+        # Each route can add response metadata without modifying the shared result.
+        return result.result().copy()
+
+    try:
+        data = run_analysis(cutoff, sessions, min_market_cap, local=local, on_progress=on_progress)
+        result.set_result(data)
+        return data.copy()
+    except BaseException as error:
+        result.set_exception(error)
+        raise
+    finally:
+        with ANALYSIS_LOCK:
+            del ACTIVE_ANALYSES[key]
+
+
+def run_analysis(cutoff, sessions, min_market_cap, *, local, on_progress):
     workspace = TemporaryDirectory() if sessions > MAX_SQLITE_SESSIONS else nullcontext()
     with workspace as directory:
         db = Path(directory) / 'analysis.sqlite3' if directory else None
@@ -371,15 +401,19 @@ def analyze(cutoff, sessions, min_market_cap, *, local=False, on_progress=None):
             if not local and available < sessions:
                 _, warning = sync_history(cutoff, sessions, on_progress=on_progress, db=db)
         if on_progress:
-            on_progress('analyzing', 'Checking whether the saved reports cover the requested period.')
-        result = screen(cutoff=cutoff, sessions=sessions, min_market_cap=min_market_cap, db=db)
+            on_progress('coverage', 'Checking saved report coverage…')
+        result = screen(cutoff=cutoff, sessions=sessions, min_market_cap=min_market_cap, db=db,
+                        on_progress=on_progress)
     if db is None and not local:
-        prune_sqlite_history()
+        if on_progress:
+            on_progress('cleanup', 'Applying saved history retention…')
+        prune_sqlite_history(compact=False)
     result['warning'] = ' '.join(filter(None, (warning, result['warning']))) or None
     return result
 
 
-def screen(min_turnover=SETTINGS['min_average_turnover_rupees'], *, cutoff=None, sessions=SESSIONS, min_market_cap=None, db=None):
+def screen(min_turnover=SETTINGS['min_average_turnover_rupees'], *, cutoff=None, sessions=SESSIONS,
+           min_market_cap=None, db=None, on_progress=None):
     db = DB if db is None else db
     cutoff = cutoff or analysis_date()
     sessions = session_count(sessions)
@@ -393,28 +427,34 @@ def screen(min_turnover=SETTINGS['min_average_turnover_rupees'], *, cutoff=None,
         if not dates:
             return empty
         latest = dates[0]
-        rows = connection.execute('SELECT symbol, date, close, turnover FROM prices WHERE date BETWEEN ? AND ? AND series = ? ORDER BY symbol, date DESC', (dates[-1], latest, 'EQ'))
         results = []
-        for symbol, records in groupby(rows, key=itemgetter(0)):
-            history = list(records)
-            if len(history) < sessions or history[0][1] != latest or history[-1][1] != dates[-1] or history[-1][2] <= 0:
-                continue
-            if any(row[3] is None for row in history):
-                continue
-            avg_turnover = sum(row[3] for row in history) / sessions
-            if avg_turnover < min_turnover:
-                continue
-            close = history[0][2]
-            change = (close / history[-1][2] - 1) * 100
-            if change <= 0:
-                continue
-            results.append({'symbol': symbol, 'close': close, 'change': round(change, 2), 'change20': round(change, 2),
-                            'avgTurnover': round(avg_turnover), 'asOf': latest})
+        if len(dates) == sessions:
+            if on_progress:
+                on_progress('screening', f'Ranking stocks across {sessions} saved trading sessions…')
+            # Let SQLite aggregate each symbol instead of sending every daily row to Python.
+            rows = connection.execute("""
+                SELECT symbol, MAX(CASE WHEN date = ? THEN close END),
+                       MAX(CASE WHEN date = ? THEN close END), AVG(turnover)
+                FROM prices
+                WHERE date BETWEEN ? AND ? AND series = 'EQ'
+                GROUP BY symbol
+                HAVING COUNT(*) = ? AND COUNT(turnover) = ? AND AVG(turnover) >= ?
+            """, (latest, dates[-1], dates[-1], latest, sessions, sessions, min_turnover))
+            for symbol, close, first_close, avg_turnover in rows:
+                if close is None or first_close is None or first_close <= 0:
+                    continue
+                change = (close / first_close - 1) * 100
+                if change <= 0:
+                    continue
+                results.append({'symbol': symbol, 'close': close, 'change': round(change, 2),
+                                'change20': round(change, 2), 'avgTurnover': round(avg_turnover), 'asOf': latest})
     results.sort(key=lambda row: (-row['change20'], row['symbol']))
     warning = None if len(dates) >= sessions else f'Only {len(dates)} of {sessions} requested sessions are available. Run the analysis again to continue downloading.'
     if (cutoff - date.fromisoformat(latest)).days > 4:
         warning = (warning + ' ' if warning else '') + f'Latest imported trading day is {latest}; check for missing sessions.'
     if min_market_cap is not None and results:
+        if on_progress:
+            on_progress('reference', 'Applying market cap and sector information…')
         results, reference_warning = enrich_gainers(results, latest, min_market_cap)
         warning = ' '.join(filter(None, (warning, reference_warning))) or None
     counts = Counter(row.get('sector') or 'Unclassified' for row in results)
