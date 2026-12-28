@@ -90,7 +90,8 @@ summary { cursor: pointer; }
 .brand-tagline { margin: 8px 8px 28px; color: var(--sidebar-text); font-size: .75rem; }
 .nav-label { padding: 0 8px; margin-bottom: 8px; color: var(--text-muted); font-size: .65rem; font-weight: 750; letter-spacing: .13em; }
 .app-sidebar nav { display: flex; flex-direction: column; gap: 4px; }
-.nav-item { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 9px 12px; border: 1px solid transparent; border-radius: 8px; color: var(--sidebar-text); font-size: .875rem; font-weight: 600; text-decoration: none; }
+.nav-item { position: relative; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 9px 12px; border: 1px solid transparent; border-radius: 8px; color: var(--sidebar-text); font-size: .875rem; font-weight: 600; text-decoration: none; }
+.nav-new { position: relative; overflow: hidden; flex: 0 0 auto; margin-inline-start: auto; padding: 2px 5px; border: 1px solid #6EF5C9; border-radius: 999px; background: #0E5B48; color: #EDFFF8; font-size: .625rem; font-weight: 800; line-height: 1.2; }
 .nav-item:hover { background: #1D2639; color: #FFF; }
 .nav-item.selected { background: var(--sidebar-active); border-color: #394169; box-shadow: inset 3px 0 #938FFF; color: #FFF; }
 .nav-icon { display: grid; flex: 0 0 20px; place-items: center; color: #A5B4FC; font-size: 1.125rem; line-height: 1; }
@@ -161,9 +162,13 @@ footer { margin: 18px 0; color: var(--text-secondary); font-size: .75rem; }
   .sidebar-collapsed :where(.brand-name, .brand-tagline, .nav-label, .nav-text) { display: none; }
   .sidebar-collapsed .sidebar-heading { padding: 0; margin-bottom: 23px; }
   .sidebar-collapsed .nav-item { justify-content: center; padding-inline: 0; }
+  .sidebar-collapsed .nav-new { position: absolute; inset-block-start: 7px; inset-inline-end: 8px; width: 7px; height: 7px; padding: 0; font-size: 0; background: var(--teal-accent); border: 0; }
   .sidebar-collapsed .sidebar-toggle span { transform: rotate(180deg); }
 }
-@media (min-width: 761px) and (max-width: 1050px) { :root { --sidebar-width: 181px; } }
+@media (min-width: 761px) and (max-width: 1050px) {
+  :root { --sidebar-width: 181px; }
+  .nav-item:has(.nav-new) { gap: 5px; padding-inline: 5px; font-size: .8rem; }
+}
 @media (max-width: 760px) {
   .app-sidebar { position: static; width: 100%; padding: 14px 16px; }
   .sidebar-heading { padding: 0; }
@@ -186,6 +191,45 @@ footer { margin: 18px 0; color: var(--text-secondary); font-size: .75rem; }
   .filters > label, .stock-search-panel form > label { flex-basis: 100%; }
 }
 @media (prefers-reduced-motion: no-preference) {
+  .analysis-entrance-play:not(.chart-stage) {
+    --wake: analysis-wake 560ms cubic-bezier(.18,.74,.27,1) both;
+    animation: var(--wake);
+  }
+  .analysis-entrance-play.analysis-in-view:is(.deep-histogram, .deep-bars) {
+    animation: var(--wake), analysis-pop 3.4s ease-in-out .7s infinite;
+  }
+  @keyframes analysis-pop {
+    0%, 100% { scale: 1; }
+    30% { scale: 1.012; }
+    56% { scale: .997; }
+    74% { scale: 1; }
+  }
+  @keyframes analysis-wake {
+    from { opacity: .45; transform: translateY(9px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  .nav-new { animation: nav-new-pulse 2.4s ease-in-out infinite; }
+  .nav-new::after {
+    position: absolute;
+    inset: 0;
+    content: '';
+    pointer-events: none;
+    background: linear-gradient(110deg, transparent 22%, rgb(255 255 255 / 28%) 50%, transparent 78%);
+    transform: translateX(-110%);
+    animation: nav-new-shimmer 2.4s ease-in-out infinite;
+  }
+  [data-deck="deep-research"] .nav-new,
+  [data-deck="deep-research"] .nav-new::after { animation-delay: .3s; }
+  @keyframes nav-new-pulse {
+    0%, 100% { box-shadow: 0 0 0 0 transparent; transform: scale(1); }
+    28% { box-shadow: 0 0 0 3px rgb(110 245 201 / 22%), 0 0 11px 2px rgb(110 245 201 / 36%); transform: scale(1.18); }
+    52% { box-shadow: 0 0 0 0 transparent; transform: scale(.94); }
+    67% { transform: scale(1); }
+  }
+  @keyframes nav-new-shimmer {
+    0%, 15% { transform: translateX(-110%); }
+    68%, 100% { transform: translateX(110%); }
+  }
   button, .nav-item { transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease; }
   .app-sidebar { transition: width 180ms ease; }
   .app-sidebar + main { transition: margin-left 180ms ease; }

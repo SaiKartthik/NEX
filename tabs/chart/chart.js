@@ -80,7 +80,10 @@ async function loadChart(symbol) {
     volumeSeries.setData(data.candles.map(row => ({
       time: row.time, value: row.volume, color: row.close >= row.open ? volumeUp : volumeDown
     })));
-    if (data.candles.length) chartInstance.timeScale().fitContent();
+    if (data.candles.length) {
+      chartInstance.timeScale().fitContent();
+      observeAnalysisEntrance(chartCanvas.parentElement);
+    }
     chartStatus.textContent = data.candles.length
       ? `${symbol} · ${data.candles.length} ${timeframe} candles · Latest session ${formatDateText(data.candles.at(-1).time)} · NSE end-of-day data`
       : 'No saved OHLCV reports for this symbol. Run an Opportunities analysis to download daily reports.';

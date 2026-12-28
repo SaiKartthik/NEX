@@ -196,38 +196,79 @@
     const highest = days[days.length - 1];
     const minimum = lowest.changePercent;
     const maximum = highest.changePercent;
+    const lossRange = Math.max(0, -minimum);
+    const gainRange = Math.max(0, maximum);
+    const flatOnly = lossRange === 0 && gainRange === 0;
+    const quantile = fraction => {
+      const index = (days.length - 1) * fraction;
+      const lower = days[Math.floor(index)].changePercent;
+      const upper = days[Math.ceil(index)].changePercent;
+      return lower + (upper - lower) * (index % 1);
+    };
+    const q1 = quantile(0.25);
+    const median = quantile(0.5);
+    const q3 = quantile(0.75);
     const describe = day => formatPercent(day.changePercent) + ' on ' + formatDateText(day.date);
     section.append(node('p', 'Largest rise: ' + (maximum > 0 ? describe(highest) : 'None') +
       ' · Largest dip: ' + (minimum < 0 ? describe(lowest) : 'None')));
     section.append(node('p', days.length + ' comparable sessions. Changes use the previous saved NSE session’s close.'));
+    section.append(node('p', 'Median daily move: ' + formatPercent(median) +
+      ' · Middle 50% of days: ' + formatPercent(q1) + ' to ' + formatPercent(q3)));
 
     const input = node('input');
     Object.assign(input, {type: 'number', min: '2', max: '50', step: '1', value: intervalCount});
-    input.disabled = minimum === 0 && maximum === 0;
+    input.disabled = flatOnly;
     const label = node('label', 'Number of intervals (2–50) ');
     label.append(input);
+    const mode = node('select');
+    mode.append(new Option('Manual', 'manual'), new Option('Automatic', 'auto'));
+    mode.disabled = flatOnly;
+    const modeLabel = node('label', 'Interval sizing');
+    modeLabel.append(mode);
+    const controls = node('div', null, 'deep-hist-controls');
+    controls.append(modeLabel, label);
     const distribution = node('div');
-    section.append(label, distribution);
+    section.append(controls, distribution);
 
     function draw() {
-      const lossCount = minimum >= 0 ? 0 : maximum <= 0 ? intervalCount
-        : Math.max(1, Math.min(intervalCount - 1,
-          Math.round(intervalCount * (-minimum / (maximum - minimum)))));
-      const gainCount = maximum > 0 ? intervalCount - lossCount : 0;
+      const automatic = mode.value === 'auto';
+      const range = lossRange + gainRange;
+      // Freedman–Diaconis uses the middle half of returns to limit the influence of outliers.
+      const suggestedWidth = 2 * (q3 - q1) / Math.cbrt(days.length);
+      const suggestedCount = suggestedWidth > 0
+        ? Math.ceil(lossRange / suggestedWidth) + Math.ceil(gainRange / suggestedWidth)
+        : Math.ceil(Math.log2(days.length) + 1);
+      const count = automatic ? Math.min(50, Math.max(2, suggestedCount)) : intervalCount;
+      input.disabled = flatOnly || automatic;
+      input.value = count;
 
-      function bins(start, end, count, direction) {
-        const width = (end - start) / count;
-        return Array.from({length: count}, (_, index) => ({
-          lower: index === 0 ? start : start + width * index,
-          upper: index === count - 1 ? end : start + width * (index + 1),
+      // Find the narrowest common width that covers both tails with a bin boundary at zero.
+      let lossCount = lossRange > 0 ? count : 0;
+      let width = range / count;
+      if (lossRange > 0 && gainRange > 0) {
+        width = Infinity;
+        for (let losses = 1; losses < count; losses++) {
+          const candidate = Math.max(lossRange / losses, gainRange / (count - losses));
+          if (candidate < width) {
+            width = candidate;
+            lossCount = losses;
+          }
+        }
+      }
+      const gainCount = gainRange > 0 ? count - lossCount : 0;
+      const digits = width > 0 ? Math.min(12, Math.max(2, 2 - Math.floor(Math.log10(width)))) : 2;
+
+      function bins(offset, size, direction) {
+        return Array.from({length: size}, (_, index) => ({
+          lower: (offset + index) * width,
+          upper: (offset + index + 1) * width,
           direction, frequency: 0,
-          includesUpper: direction === 'advances' && index === count - 1,
-          digits: Math.min(12, Math.max(2, 1 - Math.floor(Math.log10(width))))
+          includesUpper: direction === 'advances' && index === size - 1
         }));
       }
 
-      const losses = bins(minimum, 0, lossCount, 'dips');
-      const gains = bins(0, maximum, gainCount, 'advances');
+      const losses = bins(-lossCount, lossCount, 'dips');
+      const gains = bins(0, gainCount, 'advances');
       const flat = {direction: 'unchanged', frequency: 0};
       for (const {changePercent} of days) {
         if (changePercent === 0) {
@@ -253,14 +294,28 @@
       const maxFrequency = Math.max(...rows.map(row => row.frequency));
       const step = Math.max(1, Math.ceil(maxFrequency / 4));
       const axisMaximum = step * 4;
-      const extent = Math.max(Math.abs(minimum), Math.abs(maximum)) || 1;
-      const axisDigits = Math.min(12, Math.max(2, 1 - Math.floor(Math.log10(extent))));
+      const requiredExtent = width * Math.max(lossCount, gainCount) || 1;
+      function roundedAxis(ticksPerSide) {
+        const minimumStep = requiredExtent / ticksPerSide;
+        const magnitude = 10 ** Math.floor(Math.log10(minimumStep));
+        const axisStep = [1, 2, 2.5, 5, 10].map(value => value * magnitude)
+          .find(value => value >= minimumStep) ?? 10 * magnitude;
+        return {ticksPerSide, axisStep, extent: ticksPerSide * axisStep};
+      }
+      const twoTicks = roundedAxis(2);
+      const threeTicks = roundedAxis(3);
+      const {ticksPerSide, axisStep, extent} = threeTicks.extent < twoTicks.extent ? threeTicks : twoTicks;
+      const axisDigits = Math.min(12, Math.max(0, 1 - Math.floor(Math.log10(axisStep))));
       const position = value => 50 + value / extent * 50;
       for (let tick = 4; tick >= 0; tick--) {
         yAxis.append(node('span', tick * step));
       }
-      xAxis.append(node('span', formatPercent(-extent, axisDigits)),
-        node('span', '0%'), node('span', formatPercent(extent, axisDigits)));
+      for (let tick = -ticksPerSide; tick <= ticksPerSide; tick++) {
+        const tickLabel = node('span', tick === 0 ? '0%' : formatPercent(tick * axisStep, axisDigits));
+        tickLabel.classList.toggle('deep-hist-minor-tick', tick !== 0 && Math.abs(tick) !== ticksPerSide);
+        tickLabel.style.left = position(tick * axisStep) + '%';
+        xAxis.append(tickLabel);
+      }
 
       const table = node('table');
       const header = table.createTHead().insertRow();
@@ -270,7 +325,7 @@
         header.append(heading);
       }
       const body = table.createTBody();
-      for (const {lower, upper, direction, frequency, includesUpper, digits} of rows) {
+      for (const {lower, upper, direction, frequency, includesUpper} of rows) {
         const interval = direction === 'unchanged' ? '0%'
           : (lower === 0 ? '(' : '[') + formatPercent(lower, digits) + ', ' +
             formatPercent(upper, digits) + (includesUpper ? ']' : ')');
@@ -278,6 +333,7 @@
         row.insertCell().textContent = interval;
         row.insertCell().textContent = frequency;
         const bar = node('button', null, 'deep-hist-bin');
+        bar.style.setProperty('--entrance-delay', Math.min(body.rows.length - 1, 18) * 15 + 'ms');
         bar.type = 'button';
         bar.dataset.direction = direction;
         const share = (100 * frequency / days.length).toFixed(1);
@@ -303,7 +359,13 @@
       }
       const exact = node('details');
       exact.append(node('summary', 'View exact intervals and counts'), table);
-      distribution.replaceChildren(histogram, legend, exact);
+      const sizing = flatOnly ? 'All comparable closes were unchanged.'
+        : 'Bin width: ' + Number(width.toFixed(digits)) + ' percentage points.' +
+          (automatic ? (suggestedWidth > 0 ? ' The automatic count uses the middle 50% spread and number of sessions.'
+            : ' With zero middle spread, the automatic count uses the number of sessions.') : '');
+      clearAnalysisEntrances(distribution);
+      distribution.replaceChildren(histogram, legend, node('p', sizing), exact);
+      observeAnalysisEntrance(histogram);
     }
 
     input.addEventListener('input', () => {
@@ -311,13 +373,13 @@
       intervalCount = input.valueAsNumber;
       draw();
     });
+    mode.addEventListener('change', draw);
     draw();
     return section;
   }
 
   function render(data) {
     const stock = data.stocks[0];
-    el('results').replaceChildren();
         const card = node('section', null, 'stock-search-panel');
         card.append(node('h2', stock.symbol + ' · ' + slots[activeSlot].name));
         card.append(node('p', stock.sessions + ' sessions with saved closes · ' + stock.tradedSessions + ' sessions with positive reported volume.'));
@@ -341,8 +403,11 @@
         if (!visibleBars) bars.append(node('p', 'No classified daily movements are available for this period.'));
         card.append(bars);
         card.append(returnDistribution(stock.timeline));
-        card.append(monthlyReturns(stock.monthlyReturns ?? [], stock.timeline));
+        const months = monthlyReturns(stock.monthlyReturns ?? [], stock.timeline);
+        card.append(months);
         el('results').append(card);
+        observeAnalysisEntrance(bars);
+        observeAnalysisEntrance(months);
 
     el('status').textContent = formatDateText(data.start) + ' to ' + formatDateText(data.end) +
       ' ? ' + data.savedSessions + ' NSE sessions saved ? Latest saved session ' +
@@ -352,6 +417,7 @@
   async function showStock() {
     activeRequest?.abort();
     activeRequest = null;
+    clearAnalysisEntrances(el('results'));
     el('results').replaceChildren();
     const stock = slots[activeSlot];
     if (!stock) {

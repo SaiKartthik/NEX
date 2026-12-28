@@ -113,6 +113,7 @@
     el('status').textContent = [`Last checked ${formatIstTimestamp(updatedAt)}`, ...warnings.map(formatDateText)].join(' · ');
     el('status').classList.toggle('stale', Boolean(warnings.length));
     el('results').hidden = false;
+    observeAnalysisEntrance(el('results').querySelector('.news-distributions'));
   }
 
   async function analyze(event) {

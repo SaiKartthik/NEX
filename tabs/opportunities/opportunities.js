@@ -156,14 +156,8 @@ function renderOpportunities(data) {
     oEl('opportunities-empty').hidden=stocks.length>0;
     oEl('opportunities-empty').textContent=data.sessions<data.requiredSessions?'More daily reports are needed. Check the download message above.':'No stocks meet the current screen.';
     oNotice(data.warning||'Screen updated from saved NSE reports.',Boolean(data.warning));
-    if(window.matchMedia('(prefers-reduced-motion: no-preference)').matches) {
-      for(const id of ['opportunities-sectors','opportunities-rows']) {
-        const section=oEl(id);
-        if(!section.hidden) section.animate?.(
-          [{opacity:0.55,transform:'translateY(4px)'},{opacity:1,transform:'translateY(0)'}],
-          {duration:220,easing:'ease-out'});
-      }
-    }
+    if (topSectors.length) observeAnalysisEntrance(oEl('opportunities-sectors'));
+    if (stocks.length) observeAnalysisEntrance(oEl('opportunities-results'));
 }
 function showOpportunitiesHistoryStatus() {
   if (location.hash.split('/')[0] === '#opportunities') {

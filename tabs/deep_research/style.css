@@ -26,7 +26,9 @@
 .deep-day:focus-visible { outline:2px solid var(--text-primary); outline-offset:2px; }
 .deep-distribution { margin-top:20px; padding-top:16px; border-top:1px solid var(--border); }
 .deep-distribution label { display:block; margin:12px 0; }
-.deep-distribution input { display:block; width:9rem; margin-top:4px; }
+.deep-hist-controls { display:flex; flex-wrap:wrap; gap:0 12px; }
+.deep-hist-controls label { flex:0 1 9rem; }
+.deep-hist-controls input, .deep-hist-controls select { display:block; margin-top:4px; }
 .deep-distribution table { width:100%; table-layout:fixed; white-space:normal; margin-bottom:10px; }
 .deep-distribution th, .deep-distribution td { text-align:left; }
 .deep-distribution th:first-child { width:65%; }
@@ -35,10 +37,10 @@
 .deep-hist-layout { display:grid; grid-template-columns:2.4rem minmax(0,1fr); gap:6px; }
 .deep-hist-y-axis, .deep-hist-x-axis { display:flex; justify-content:space-between; font-size:.75rem; color:var(--text-secondary); font-variant-numeric:tabular-nums; }
 .deep-hist-y-axis { flex-direction:column; align-items:flex-end; grid-column:1; }
-.deep-hist-x-axis { grid-column:2; align-items:center; }
-.deep-hist-x-axis span { flex:1; }
-.deep-hist-x-axis span:nth-child(2) { text-align:center; }
-.deep-hist-x-axis span:last-child { text-align:right; }
+.deep-hist-x-axis { grid-column:2; position:relative; min-height:1.25em; }
+.deep-hist-x-axis span { position:absolute; transform:translateX(-50%); white-space:nowrap; }
+.deep-hist-x-axis span:first-child { transform:none; }
+.deep-hist-x-axis span:last-child { transform:translateX(-100%); }
 .deep-hist-plot { position:relative; height:clamp(190px,36vw,320px); border:1px solid var(--border); background:repeating-linear-gradient(to bottom, transparent 0 calc(25% - 1px), var(--border) calc(25% - 1px) 25%); }
 .deep-hist-plot::after { content:''; position:absolute; inset-block:0; left:50%; border-left:1px dashed var(--text-muted); pointer-events:none; }
 .deep-histogram .deep-hist-bin { position:absolute; inset-block:0; min-height:0; padding:0; border:0; border-radius:0; background:transparent; }
@@ -50,6 +52,18 @@
 .deep-histogram .deep-hist-label { margin:0 0 6px; }
 .deep-hist-x-label { text-align:center; padding-left:2.4rem; }
 .deep-histogram figcaption { color:var(--text-secondary); font-size:.8125rem; min-height:1.3em; }
+@media (prefers-reduced-motion: no-preference) {
+  .deep-histogram.analysis-entrance-play .deep-hist-bin .deep-fill {
+    transform-origin: bottom;
+    animation: deep-hist-wake 540ms cubic-bezier(.17,.75,.25,1) var(--entrance-delay, 0ms) both;
+  }
+  .deep-bars.analysis-entrance-play .deep-fill {
+    transform-origin: left;
+    animation: deep-strength-wake 540ms cubic-bezier(.17,.75,.25,1) both;
+  }
+  @keyframes deep-hist-wake { from { transform:scaleY(.04); } to { transform:scaleY(1); } }
+  @keyframes deep-strength-wake { from { transform:scaleX(.04); } to { transform:scaleX(1); } }
+}
 .deep-hist-legend { display:flex; flex-wrap:wrap; gap:4px 16px; list-style:none; padding:0; font-size:.8125rem; }
 .deep-hist-legend li::before { content:''; display:inline-block; width:.65em; height:.65em; margin-inline-end:.4em; border-radius:2px; background:var(--neutral); }
 .deep-hist-legend li[data-direction="dips"]::before { background:var(--bearish); }
@@ -66,6 +80,7 @@
 :is(.deep-month-return,.deep-month-overview li)[data-direction="advances"] { background:color-mix(in srgb,var(--bullish) var(--heat),var(--surface)); }
 :is(.deep-month-return,.deep-month-overview li)[data-direction="dips"] { background:color-mix(in srgb,var(--bearish) var(--heat),var(--surface)); }
 @media (max-width:600px) {
+  .deep-hist-x-axis .deep-hist-minor-tick { visibility:hidden; }
   .deep-distribution th, .deep-distribution td { padding:8px 4px; font-size:.72rem; }
   .deep-distribution th:nth-child(2) { overflow-wrap:anywhere; }
   .deep-bar { grid-template-columns:minmax(5.4rem,auto) minmax(0,1fr) minmax(2rem,auto); gap:8px; }

@@ -127,6 +127,40 @@ async function loadHistoryStatus(box) {
   }
 }
 
+// Play the entrance once and track visibility for the chart's repeating pulse.
+const analysisEntranceObserver = 'IntersectionObserver' in window
+  ? new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      const element = entry.target;
+      if (!element.isConnected) {
+        analysisEntranceObserver.unobserve(element);
+        continue;
+      }
+      element.classList.toggle('analysis-in-view', entry.isIntersecting);
+      if (entry.isIntersecting) {
+        element.classList.remove('analysis-entrance-pending');
+        element.classList.add('analysis-entrance-play');
+        if (!element.matches('.deep-histogram, .deep-bars, .chart-stage')) {
+          analysisEntranceObserver.unobserve(element);
+        }
+      }
+    }
+  }, {rootMargin: '0px 0px -5% 0px'}) : null;
+
+function observeAnalysisEntrance(element) {
+  if (!element || !analysisEntranceObserver || !matchMedia('(prefers-reduced-motion: no-preference)').matches ||
+      element.classList.contains('analysis-entrance-play')) return;
+  element.classList.add('analysis-entrance-pending');
+  analysisEntranceObserver.observe(element);
+}
+
+function clearAnalysisEntrances(container) {
+  for (const element of container.querySelectorAll('.analysis-entrance-pending, .analysis-entrance-play')) {
+    analysisEntranceObserver?.unobserve(element);
+    element.classList.remove('analysis-entrance-pending', 'analysis-entrance-play', 'analysis-in-view');
+  }
+}
+
 function showDeck() {
   const requested = location.hash.slice(1).split('/')[0];
   const deck = Object.hasOwn(deckTitles, requested) ? requested : 'market';

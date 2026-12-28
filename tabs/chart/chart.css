@@ -3,7 +3,28 @@
 .chart-controls label { max-width: 220px; }
 .chart-status { padding: 8px var(--panel-padding); }
 .chart-legend { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 0; padding: 4px var(--panel-padding) 12px; list-style: none; font-size: .75rem; font-weight: 650; }
+.chart-stage { position: relative; }
 #chart-canvas { width: 100%; height: clamp(325px, 56vh, 580px); border-block: 1px solid var(--border); }
+@media (prefers-reduced-motion: no-preference) {
+  /* Animate the frame while the chart keeps a fixed hit area for the crosshair and pan. */
+  .chart-stage.analysis-entrance-play::after {
+    content: '';
+    position: absolute;
+    inset: 1px;
+    pointer-events: none;
+    border: 1px solid var(--teal-accent);
+    border-radius: 4px;
+    opacity: 0;
+  }
+  .chart-stage.analysis-entrance-play.analysis-in-view:not(:hover, :focus-within)::after {
+    animation: price-chart-frame-pop 3.4s ease-in-out infinite;
+  }
+  @keyframes price-chart-frame-pop {
+    0%, 100% { opacity: 0; transform: scale(.985); }
+    30% { opacity: .7; transform: scale(1); }
+    62% { opacity: .14; transform: scale(.992); }
+  }
+}
 @media (max-width: 760px) {
   #chart-canvas { height: clamp(220px, 52vh, 440px); }
   .chart-controls label { max-width: none; }
