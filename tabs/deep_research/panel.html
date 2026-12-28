@@ -3,9 +3,11 @@
   <section class="intro"><div><h1>A year of stock movements</h1><p>Compare advances and dips for up to five NSE stocks using saved daily closes.</p></div></section>
   <section class="stock-search-panel">
     <h2>Your stock slots</h2>
-    <p id="deep-slot-status"></p>
-    <div id="deep-selected" class="deep-slots" role="group" aria-label="Choose a stock to research"></div>
-    <form id="deep-search-form"><label>Company name or NSE symbol<input id="deep-query" type="search" minlength="2" maxlength="80" placeholder="e.g. TCS or Infosys" required></label><button type="submit">Find stocks</button></form>
+    <p id="deep-slot-status" role="status" aria-live="polite">Loading saved stock slots…</p>
+    <div id="deep-selected" class="deep-slots" role="group" aria-label="Choose a stock to research">
+      <span class="deep-slot-placeholder" aria-hidden="true"></span><span class="deep-slot-placeholder" aria-hidden="true"></span><span class="deep-slot-placeholder" aria-hidden="true"></span><span class="deep-slot-placeholder" aria-hidden="true"></span><span class="deep-slot-placeholder" aria-hidden="true"></span>
+    </div>
+    <form id="deep-search-form"><label>Company name or NSE symbol<input id="deep-query" type="search" minlength="2" maxlength="80" placeholder="e.g. TCS or Infosys" required></label><button type="submit" disabled>Find stocks</button></form>
     <p id="deep-search-status" role="status" aria-live="polite"></p>
     <div id="deep-matches" class="deep-selection"></div>
     <button id="deep-analyze" type="button" disabled>Refresh stock data</button>

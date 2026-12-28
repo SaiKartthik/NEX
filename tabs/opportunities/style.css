@@ -45,3 +45,7 @@
   from { transform: translateX(-100%); }
   to { transform: translateX(286%); }
 }
+#opportunities-deck .worksheet input { min-width:0; }
+@media (max-width:400px) {
+  #opportunities-deck .worksheet form { grid-template-columns:minmax(0,1fr); }
+}

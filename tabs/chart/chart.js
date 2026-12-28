@@ -6,8 +6,27 @@ let volumeSeries;
 let averageSeries;
 let chartIndicators = {};
 let chartRequest = 0;
+let chartLibrary;
 const chartCanvas = document.getElementById('chart-canvas');
 const chartStatus = document.getElementById('chart-status');
+
+function loadChartLibrary() {
+  if (window.LightweightCharts) return Promise.resolve();
+  if (!chartLibrary) {
+    const script = document.createElement('script');
+    script.src = '/lightweight-charts.js';
+    chartLibrary = new Promise((resolve, reject) => {
+      script.onload = resolve;
+      script.onerror = () => {
+        chartLibrary = undefined;
+        script.remove();
+        reject(new Error('The chart could not start. Try loading it again.'));
+      };
+    });
+    document.head.append(script);
+  }
+  return chartLibrary;
+}
 
 function chartColor(name) {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -34,9 +53,8 @@ async function loadChart(symbol) {
   const timeframe = document.getElementById('chart-timeframe').value;
   chartStatus.textContent = 'Loading locally saved NSE daily reports…';
   try {
-    if (!window.LightweightCharts) throw Error('The chart could not start. Reload NEX and try again.');
     const query = new URLSearchParams({symbol, timeframe});
-    const response = await fetch('/api/chart?' + query);
+    const [response] = await Promise.all([fetch('/api/chart?' + query), loadChartLibrary()]);
     const data = await response.json();
     if (requestId !== chartRequest) return;
     if (!response.ok) throw Error(data.error || 'Chart data unavailable.');

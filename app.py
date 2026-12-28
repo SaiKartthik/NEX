@@ -67,7 +67,13 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = self.path.split('?')[0]
-        if path == '/api/deep-research':
+        if path == '/api/deep-research/slots':
+            from tabs.deep_research.slots import read_slots
+            try:
+                self.send(200, {'slots': read_slots()})
+            except (OSError, ValueError):
+                self.send(503, {'error': 'Saved stock slots are temporarily unavailable.'})
+        elif path == '/api/deep-research':
             from tabs.deep_research.research import summarize
             try:
                 params = parse_qs(urlsplit(self.path).query)
@@ -215,6 +221,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send(404, {'error': 'Not found'})
 
     def do_POST(self):
+        if self.path == '/api/deep-research/slots':
+            return self.save_deep_research_slot()
         if self.path not in ('/api/import-highs', '/api/import-ipos'):
             return self.send(404, {'error': 'Not found'})
         try:
@@ -235,6 +243,23 @@ class Handler(BaseHTTPRequestHandler):
             self.send(400, {'error': str(error)})
         except (sqlite3.Error, OSError):
             self.send(500, {'error': 'Could not save the import. Check that the NEX data folder is writable and has free space.'})
+
+    def save_deep_research_slot(self):
+        from tabs.deep_research.slots import update_slot
+        # Require JSON so a cross-origin HTML form cannot change the slots.
+        if self.headers.get_content_type() != 'application/json':
+            return self.send(415, {'error': 'Expected JSON.'})
+        try:
+            length = int(self.headers.get('Content-Length', 0))
+            if not 0 < length <= 4096:
+                return self.send(413, {'error': 'Invalid request size.'})
+            payload = json.loads(self.rfile.read(length))
+            updated, slots = update_slot(payload['index'], payload['expected'], payload['stock'])
+        except (ValueError, TypeError, KeyError):
+            return self.send(400, {'error': 'Could not read the requested slot update.'})
+        except OSError:
+            return self.send(503, {'error': 'Could not save stock slots. Try again.'})
+        self.send(200 if updated else 409, {'slots': slots})
 
 
 class LocalServer(ThreadingHTTPServer):

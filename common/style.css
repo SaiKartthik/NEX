@@ -122,7 +122,7 @@ article h2.date { font-size: 1.125rem; }
 #market-deck tbody td:first-child { color: var(--link); }
 .table-panel { overflow: hidden; padding: 0; margin-bottom: 18px; }
 .table-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 16px; padding: var(--panel-padding); }
-.table-scroll { max-width: 100%; overflow-x: auto; }
+.table-scroll { min-width: 0; max-width: 100%; overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; text-align: right; white-space: nowrap; font-size: .875rem; font-variant-numeric: tabular-nums; }
 th, td { padding: 11px 15px; border-block-end: 1px solid var(--border); }
 th { background: var(--surface-soft); border-block-start: 1px solid var(--border); color: var(--text-secondary); font-size: .75rem; font-weight: 700; }
@@ -177,6 +177,13 @@ footer { margin: 18px 0; color: var(--text-secondary); font-size: .75rem; }
   .app-controls { margin-bottom: 12px; }
   th, td { padding: 9px 12px; }
   .stock-result { align-items: flex-start; flex-direction: column; }
+  main { overflow-wrap: anywhere; }
+  .intro > *, .table-heading > *, .research-call > * { min-width: 0; }
+}
+@media (max-width: 400px) {
+  :root { --panel-padding: 14px; }
+  main { padding-inline: 10px; }
+  .filters > label, .stock-search-panel form > label { flex-basis: 100%; }
 }
 @media (prefers-reduced-motion: no-preference) {
   button, .nav-item { transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease; }

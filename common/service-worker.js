@@ -1,4 +1,4 @@
-const CACHE = 'nex-shell-v37';
+const CACHE = 'nex-shell-v43';
 const SHELL = [
   '/', '/common.js', '/style.css', '/pwa.js', '/icon.png', '/manifest.webmanifest',
   '/app.js', '/market.css', '/ipo.js', '/ipo.css', '/research.js', '/research.css',

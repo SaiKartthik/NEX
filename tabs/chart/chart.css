@@ -5,6 +5,6 @@
 .chart-legend { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 0; padding: 4px var(--panel-padding) 12px; list-style: none; font-size: .75rem; font-weight: 650; }
 #chart-canvas { width: 100%; height: clamp(325px, 56vh, 580px); border-block: 1px solid var(--border); }
 @media (max-width: 760px) {
-  #chart-canvas { height: clamp(320px, 52vh, 440px); }
+  #chart-canvas { height: clamp(220px, 52vh, 440px); }
   .chart-controls label { max-width: none; }
 }
