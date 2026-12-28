@@ -191,7 +191,7 @@ footer { margin: 18px 0; color: var(--text-secondary); font-size: .75rem; }
   .filters > label, .stock-search-panel form > label { flex-basis: 100%; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .analysis-entrance-play:not(.chart-stage) {
+  .analysis-entrance-play {
     --wake: analysis-wake 560ms cubic-bezier(.18,.74,.27,1) both;
     animation: var(--wake);
   }

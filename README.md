@@ -60,7 +60,7 @@ Deep Research reads the saved data for the selected stock. **Refresh stock data*
 
 The movement view counts advances, dips and unchanged closes against the previous saved NSE session. It shows coverage, a daily pictograph grouped by month, a distribution of daily percentage changes, and monthly returns. Prices use exchange closes without split or dividend adjustments.
 
-The `[deep_research]` section of `config.toml` controls the daily lookback (365 calendar days), the monthly return window (12 months), the initial number of daily percentage intervals (5), and the search window for a baseline close (14 days). Deep Research shares the Opportunities download budget, progress timeout, and retention settings. Restart NEX after editing the configuration.
+The `[deep_research]` section of `config.toml` controls the daily lookback (365 calendar days), the monthly return window (12 months), the default interval sizing mode (`manual` or `auto`), the initial manual interval count (5), and the search window for a baseline close (14 days). Restart NEX after editing the configuration.
 
 ## Opportunities and saved history
 

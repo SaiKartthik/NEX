@@ -60,7 +60,13 @@ async function loadChart(symbol) {
     if (requestId !== chartRequest) return;
     if (!response.ok) throw Error(data.error || 'Chart data unavailable.');
     if (!chartInstance) {
-      chartInstance = LightweightCharts.createChart(chartCanvas, {autoSize: true, ...chartThemeOptions()});
+      chartInstance = LightweightCharts.createChart(chartCanvas, {
+        autoSize: true,
+        // Let the page handle wheel scrolling and keep the chart zoom fixed between loads.
+        handleScroll: {mouseWheel: false, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: false},
+        handleScale: false,
+        ...chartThemeOptions()
+      });
       const up = chartColor('--bullish');
       const down = chartColor('--bearish');
       candleSeries = chartInstance.addSeries(LightweightCharts.CandlestickSeries, {
@@ -80,10 +86,7 @@ async function loadChart(symbol) {
     volumeSeries.setData(data.candles.map(row => ({
       time: row.time, value: row.volume, color: row.close >= row.open ? volumeUp : volumeDown
     })));
-    if (data.candles.length) {
-      chartInstance.timeScale().fitContent();
-      observeAnalysisEntrance(chartCanvas.parentElement);
-    }
+    if (data.candles.length) chartInstance.timeScale().fitContent();
     chartStatus.textContent = data.candles.length
       ? `${symbol} · ${data.candles.length} ${timeframe} candles · Latest session ${formatDateText(data.candles.at(-1).time)} · NSE end-of-day data`
       : 'No saved OHLCV reports for this symbol. Run an Opportunities analysis to download daily reports.';

@@ -19,8 +19,12 @@ def research_setting(key, default, minimum, maximum):
 
 def display_settings():
     """Send the form defaults alongside the saved slots."""
+    sizing = CONFIG.get('deep_research', {}).get('default_interval_sizing', 'manual')
+    if sizing not in ('manual', 'auto'):
+        raise ValueError('config.toml: deep_research.default_interval_sizing must be "manual" or "auto".')
     return {
         'lookbackDays': research_setting('lookback_days', 365, 1, 365),
+        'defaultIntervalSizing': sizing,
         'defaultIntervals': research_setting('default_daily_change_intervals', 5, 2, 50),
     }
 

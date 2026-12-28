@@ -43,7 +43,10 @@ lookback_days = 365
 # Each month card also includes any saved daily movements in the lookback window.
 monthly_return_months = 12
 
-# Initial number of daily percentage intervals (2–50). No interval crosses 0%.
+# Start the histogram in "manual" or "auto" interval sizing mode.
+default_interval_sizing = "auto"
+
+# Initial number of daily percentage intervals in manual mode (2–50). No interval crosses 0%.
 default_daily_change_intervals = 5
 
 # Earlier calendar days to check for a baseline close for the first daily movement (1–31).

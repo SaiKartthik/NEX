@@ -9,6 +9,7 @@
   let activeRequest;
   let searchId = 0;
   let intervalCount = 5;
+  let intervalSizing = 'manual';
   const labels = {advances:'Advances', dips:'Dips', unchanged:'Unchanged', unclassified:'Unclassified'};
   function node(tag, text, className) {
     const item = document.createElement(tag);
@@ -61,6 +62,7 @@
       slots = data.slots;
       if (data.settings) {
         intervalCount = data.settings.defaultIntervals;
+        intervalSizing = data.settings.defaultIntervalSizing ?? 'manual';
         el('lookback').textContent = 'Counts cover the trailing ' + data.settings.lookbackDays +
           ' calendar days through today and may be partial because of saved-history limits.';
       }
@@ -222,6 +224,7 @@
     label.append(input);
     const mode = node('select');
     mode.append(new Option('Manual', 'manual'), new Option('Automatic', 'auto'));
+    mode.value = intervalSizing;
     mode.disabled = flatOnly;
     const modeLabel = node('label', 'Interval sizing');
     modeLabel.append(mode);
@@ -373,7 +376,10 @@
       intervalCount = input.valueAsNumber;
       draw();
     });
-    mode.addEventListener('change', draw);
+    mode.addEventListener('change', () => {
+      intervalSizing = mode.value;
+      draw();
+    });
     draw();
     return section;
   }

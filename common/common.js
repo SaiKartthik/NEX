@@ -140,7 +140,7 @@ const analysisEntranceObserver = 'IntersectionObserver' in window
       if (entry.isIntersecting) {
         element.classList.remove('analysis-entrance-pending');
         element.classList.add('analysis-entrance-play');
-        if (!element.matches('.deep-histogram, .deep-bars, .chart-stage')) {
+        if (!element.matches('.deep-histogram, .deep-bars')) {
           analysisEntranceObserver.unobserve(element);
         }
       }
