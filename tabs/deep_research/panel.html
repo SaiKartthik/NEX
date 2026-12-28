@@ -1,0 +1,16 @@
+<section id="deep-research-deck" hidden>
+  <header><span>DEEP RESEARCH</span></header>
+  <section class="intro"><div><h1>A year of stock movements</h1><p>Compare advances and dips for up to five NSE stocks using saved daily closes.</p></div></section>
+  <section class="stock-search-panel">
+    <h2>Your stock slots</h2>
+    <p id="deep-slot-status"></p>
+    <div id="deep-selected" class="deep-slots" role="group" aria-label="Choose a stock to research"></div>
+    <form id="deep-search-form"><label>Company name or NSE symbol<input id="deep-query" type="search" minlength="2" maxlength="80" placeholder="e.g. TCS or Infosys" required></label><button type="submit">Find stocks</button></form>
+    <p id="deep-search-status" role="status" aria-live="polite"></p>
+    <div id="deep-matches" class="deep-selection"></div>
+    <button id="deep-analyze" type="button" disabled>Refresh stock data</button>
+  </section>
+  <p id="deep-status" class="data-status" role="status" aria-live="polite">Select up to five stocks to begin.</p>
+  <p>A rise or dip compares the close with the previous saved NSE session. Unchanged closes are counted separately. Sessions with a missing comparison are labelled unclassified. Counts cover the trailing 365 calendar days through today and may be partial because of saved-history limits. Prices are unadjusted for splits and dividends.</p>
+  <div id="deep-results"></div>
+</section>

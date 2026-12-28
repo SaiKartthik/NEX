@@ -6,11 +6,15 @@ import re
 import sqlite3
 import threading
 import time
+import tomllib
 import zipfile
 from collections import Counter
-from contextlib import closing
+from contextlib import closing, nullcontext
 from datetime import date, datetime, timedelta, timezone
-from tempfile import NamedTemporaryFile
+from itertools import groupby
+from operator import itemgetter
+from pathlib import Path
+from tempfile import NamedTemporaryFile, TemporaryDirectory
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
@@ -21,14 +25,17 @@ CSV_DIR = ROOT / 'Database'
 SOURCE = 'https://www.nseindia.com/all-reports'
 ARCHIVE = 'https://nsearchives.nseindia.com/content/cm/'
 IST = timezone(timedelta(hours=5, minutes=30))
-SESSIONS = 21
-CSV_RETENTION_SECONDS = 30 * 24 * 60 * 60
-MAX_CSV_FILES = 100
-DEFAULT_MARKET_CAP = 10_000
+with (ROOT / 'config.toml').open('rb') as config_file:
+    SETTINGS = tomllib.load(config_file)['opportunities']
+RETENTION = SETTINGS['retention']
+SESSIONS = SETTINGS['default_trading_days']
+MAX_ANALYSIS_SESSIONS = SETTINGS['max_trading_days']
+CSV_RETENTION_SECONDS = RETENTION['csv_days'] * 24 * 60 * 60
+MAX_CSV_FILES = RETENTION['csv_files']
+MAX_SQLITE_SESSIONS = RETENTION['sqlite_sessions']
+DEFAULT_MARKET_CAP = SETTINGS['default_market_cap_crore']
 CSV_NAME = re.compile(r'BhavCopy_NSE_CM_0_0_0_\d{8}_F_0000\.csv\Z')
-SYNC_LOCK = threading.Lock()
-last_sync = None
-sync_warning = None
+DOWNLOAD_LOCK = threading.Lock()
 SCHEMA = '''CREATE TABLE IF NOT EXISTS prices (
     date TEXT NOT NULL, symbol TEXT NOT NULL, series TEXT NOT NULL,
     close REAL NOT NULL, volume REAL, turnover REAL, imported_at TEXT NOT NULL,
@@ -36,13 +43,13 @@ SCHEMA = '''CREATE TABLE IF NOT EXISTS prices (
 
 
 def prune_csv_cache(now=None):
-    """Remove expired NSE CSVs, then retain at most the 100 newest files.
+    """Remove expired NSE CSVs and apply the configured file limit.
 
     Age is measured from when the file was saved, not its trading date.
-    Called while holding SYNC_LOCK. Other files are never removed.
+    Called at startup or while holding DOWNLOAD_LOCK. Other files are never removed.
     """
     if not CSV_DIR.exists():
-        return
+        return 0
     now = time.time() if now is None else now
     files = []
     for path in CSV_DIR.iterdir():
@@ -62,14 +69,15 @@ def prune_csv_cache(now=None):
             path.unlink()
         except FileNotFoundError:
             pass
+    return min(len(files), MAX_CSV_FILES)
 
 
 def prune_sqlite_history(now=None):
-    """Retain sessions imported within 30 days, up to the 100 newest sessions."""
+    """Apply the configured age and session limits to imported prices."""
     if not DB.exists():
         return 0
     now = now or datetime.now(timezone.utc)
-    cutoff = (now - timedelta(days=30)).isoformat()
+    cutoff = (now - timedelta(days=RETENTION['sqlite_days'])).isoformat()
     with closing(sqlite3.connect(DB, timeout=15)) as connection:
         connection.execute(SCHEMA)
         with connection:
@@ -88,7 +96,7 @@ def prune_sqlite_history(now=None):
                     ORDER BY MAX(julianday(imported_at)) DESC, date DESC
                     LIMIT -1 OFFSET ?
                 )
-            """, (MAX_CSV_FILES,))
+            """, (MAX_SQLITE_SESSIONS,))
             removed = connection.total_changes - before
         if removed:
             connection.execute('VACUUM')
@@ -124,13 +132,26 @@ def analysis_date(value=None):
     return day
 
 
-def session_count(value=21):
+def opportunity_settings():
+    """Return the analysis defaults used by the browser and API."""
+    return {
+        'date': analysis_date(SETTINGS['default_date'] or None).isoformat(),
+        'days': session_count(),
+        'maxDays': MAX_ANALYSIS_SESSIONS,
+        'minMarketCap': market_cap_threshold(DEFAULT_MARKET_CAP),
+        'minTurnover': SETTINGS['min_average_turnover_rupees'],
+        'topSectors': SETTINGS['top_sector_limit'],
+        'progressTimeout': SETTINGS['progress_timeout_seconds'],
+    }
+
+
+def session_count(value=SESSIONS):
     try:
         count = int(value)
     except (ValueError, TypeError):
-        raise ValueError('Enter a whole number of trading days from 2 to 100.') from None
-    if not 2 <= count <= 100:
-        raise ValueError('Enter a whole number of trading days from 2 to 100.')
+        raise ValueError(f'Enter a whole number of trading days from 2 to {MAX_ANALYSIS_SESSIONS}.') from None
+    if not 2 <= count <= MAX_ANALYSIS_SESSIONS:
+        raise ValueError(f'Enter a whole number of trading days from 2 to {MAX_ANALYSIS_SESSIONS}.')
     return count
 
 
@@ -141,7 +162,8 @@ def market_cap_threshold(value):
     return threshold
 
 
-def import_csv(text, trading_date, *, replace=True):
+def import_csv(text, trading_date, *, replace=True, db=None):
+    db = DB if db is None else db
     day = analysis_date(trading_date)
     reader = csv.DictReader(io.StringIO(text.lstrip('\ufeff')))
     if not reader.fieldnames:
@@ -175,8 +197,8 @@ def import_csv(text, trading_date, *, replace=True):
                      imported_at))
     if not rows:
         raise ValueError('No EQ stocks with valid closing prices were found.')
-    DB.parent.mkdir(exist_ok=True)
-    with closing(sqlite3.connect(DB)) as connection:
+    db.parent.mkdir(exist_ok=True)
+    with closing(sqlite3.connect(db)) as connection:
         with connection:
             connection.execute(SCHEMA)
             # Acquire the write lock before checking for a simultaneous manual import.
@@ -219,107 +241,158 @@ def download_day(day, *, allow_network=True, on_download=None):
         return archive.read(entry).decode('utf-8-sig')
 
 
-def sync_history(cutoff=None, sessions=21, *, on_progress=None):
-    """Save and index up to 21 exchange reports on or before the cutoff."""
-    global last_sync, sync_warning
-    cutoff = cutoff or analysis_date()
-    sessions = session_count(sessions)
-    if on_progress and SYNC_LOCK.locked():
-        on_progress('waiting', 'Waiting for another history update to finish.', 0, sessions)
-    with SYNC_LOCK:
+def fetch_and_index_day(day, db, destination, deadline, on_progress, available, sessions):
+    """Fetch and publish one missing report, sharing it with other requests."""
+    if DOWNLOAD_LOCK.locked() and on_progress:
+        on_progress('waiting', f'Waiting to check NSE for the {day} report.', available, sessions)
+    while not DOWNLOAD_LOCK.acquire(timeout=max(0, min(5, deadline - time.monotonic()))):
+        if time.monotonic() >= deadline:
+            return False, False
         if on_progress:
-            on_progress('checking', 'Preparing saved NSE history.', 0, sessions)
-        CSV_DIR.mkdir(exist_ok=True)
-        prune_csv_cache()
+            on_progress('waiting', f'Waiting to check NSE for the {day} report.', available, sessions)
+    try:
+        # A concurrent request may have saved this report while we waited.
+        downloaded = False
+
+        def report_download():
+            nonlocal downloaded
+            downloaded = True
+            if on_progress:
+                on_progress('downloading', f'Checking NSE for the {day} report.', available, sessions)
+
+        text = download_day(day, allow_network=time.monotonic() < deadline, on_download=report_download)
+        if text is None:
+            return False, False
+        import_csv(text, day.isoformat(), replace=False, db=db)
+        if not destination.is_file():
+            temp_path = None
+            try:
+                with NamedTemporaryFile(mode='w', encoding='utf-8', newline='', dir=CSV_DIR, delete=False) as file:
+                    temp_path = Path(file.name)
+                    file.write(text)
+                temp_path.replace(destination)
+            finally:
+                if temp_path is not None:
+                    temp_path.unlink(missing_ok=True)
+            if sum(1 for path in CSV_DIR.iterdir() if CSV_NAME.fullmatch(path.name)) > MAX_CSV_FILES:
+                prune_csv_cache()
+        return True, downloaded
+    finally:
+        DOWNLOAD_LOCK.release()
+
+
+def sync_history(cutoff, sessions, *, on_progress=None, db=None, allow_network=True):
+    """Index saved reports without taking the lock used for NSE downloads."""
+    db = DB if db is None else db
+    if on_progress:
+        on_progress('checking', 'Preparing saved NSE history.', 0, sessions)
+    existing = set()
+    if db.exists():
+        with closing(sqlite3.connect(db)) as connection:
+            connection.execute(SCHEMA)
+            existing = {row[0] for row in connection.execute('SELECT DISTINCT date FROM prices')}
+
+    deadline = time.monotonic() + SETTINGS['download_budget_seconds']
+    available = 0
+    warning = None
+    rate_limited = False
+    reached_budget = False
+    for offset in range(min(sessions * 2 + 30, cutoff.toordinal())):
+        day = cutoff - timedelta(days=offset)
+        key = day.isoformat()
+        ready = key in existing
+        downloaded = False
+        try:
+            if not ready:
+                text = download_day(day, allow_network=False)
+                if text is not None:
+                    import_csv(text, key, replace=False, db=db)
+                    ready = True
+                elif allow_network and not rate_limited and day.weekday() < 5:
+                    if time.monotonic() < deadline:
+                        CSV_DIR.mkdir(exist_ok=True)
+                        destination = CSV_DIR / f'BhavCopy_NSE_CM_0_0_0_{day:%Y%m%d}_F_0000.csv'
+                        ready, downloaded = fetch_and_index_day(
+                            day, db, destination, deadline, on_progress, available, sessions)
+                    reached_budget |= not ready and time.monotonic() >= deadline
+        except (OSError, ValueError, KeyError, csv.Error, zipfile.BadZipFile) as error:
+            rate_limited = rate_limited or getattr(error, 'code', None) == 429
+            if not warning:
+                warning = f'Could not fetch or index the NSE report for {key} ({getattr(error, "code", type(error).__name__)}).'
+        if not ready:
+            continue
+        available += 1
+        if on_progress:
+            action = 'Downloaded' if downloaded else 'Using saved report'
+            on_progress('saved', f'{action} for {key}. {available} of {sessions} reports ready.', available, sessions)
+        if available == sessions:
+            break
+    if available < sessions and reached_budget:
+        detail = 'The NSE download time limit was reached. Select Analyze again to continue with the saved reports.'
+        warning = ' '.join(filter(None, (warning, detail)))
+    return available, warning
+
+
+def analyze(cutoff, sessions, min_market_cap, *, local=False, on_progress=None):
+    workspace = TemporaryDirectory() if sessions > MAX_SQLITE_SESSIONS else nullcontext()
+    with workspace as directory:
+        db = Path(directory) / 'analysis.sqlite3' if directory else None
+        if db is not None and DB.is_file():
+            # Reuse indexed sessions without expanding the persistent cache.
+            with closing(sqlite3.connect(DB.resolve().as_uri() + '?mode=ro', uri=True)) as source:
+                with closing(sqlite3.connect(db)) as target:
+                    source.backup(target)
+        warning = None
+        if db is not None or not local:
+            # A cached request can finish even if another request is fetching from NSE.
+            if local or DOWNLOAD_LOCK.locked():
+                available, warning = sync_history(cutoff, sessions, on_progress=on_progress, db=db, allow_network=False)
+                if not local and available == sessions:
+                    warning = 'Analysis used saved reports while another request was downloading.'
+            else:
+                available = 0
+            if not local and available < sessions:
+                _, warning = sync_history(cutoff, sessions, on_progress=on_progress, db=db)
+        if on_progress:
+            on_progress('analyzing', 'Checking whether the saved reports cover the requested period.')
+        result = screen(cutoff=cutoff, sessions=sessions, min_market_cap=min_market_cap, db=db)
+    if db is None and not local:
         prune_sqlite_history()
-        if last_sync and last_sync[0] == (cutoff, sessions) and time.monotonic() - last_sync[1] < 10:
-            return sync_warning
-        sync_warning = None
-        existing = set()
-        if DB.exists():
-            with closing(sqlite3.connect(DB)) as connection:
-                connection.execute(SCHEMA)
-                existing = {row[0] for row in connection.execute('SELECT DISTINCT date FROM prices')}
-
-        deadline = time.monotonic() + 40
-        available = 0
-        rate_limited = False
-        for offset in range(sessions * 2 + 30):
-            if offset >= cutoff.toordinal():
-                break
-            day = cutoff - timedelta(days=offset)
-            key = day.isoformat()
-            destination = CSV_DIR / f'BhavCopy_NSE_CM_0_0_0_{day:%Y%m%d}_F_0000.csv'
-            downloading = False
-            if key not in existing or not destination.is_file():
-                if time.monotonic() >= deadline and not sync_warning:
-                    sync_warning = 'History download is partial. Refresh later to continue.'
-                try:
-                    def report_download():
-                        nonlocal downloading
-                        downloading = True
-                        if on_progress:
-                            on_progress('downloading', f'Downloading missing files {available + 1} of {sessions} ({key}).',
-                                        available, sessions)
-
-                    text = download_day(day, allow_network=not rate_limited and time.monotonic() < deadline,
-                                        on_download=report_download)
-                    if text is None and key not in existing:
-                        continue
-                    if text is not None:
-                        import_csv(text, key, replace=False)
-                        if not destination.is_file():
-                            with NamedTemporaryFile(mode='w', encoding='utf-8', newline='', dir=CSV_DIR, delete=False) as file:
-                                temp_path = CSV_DIR / file.name
-                                file.write(text)
-                            temp_path.replace(destination)
-                            prune_csv_cache()
-                except (OSError, ValueError, KeyError, csv.Error, zipfile.BadZipFile) as error:
-                    rate_limited = rate_limited or getattr(error, 'code', None) == 429
-                    if not sync_warning:
-                        sync_warning = f'Could not fetch or save the NSE report for {key} ({getattr(error, "code", type(error).__name__)}). Results use available history. Try again later.'
-                    if key not in existing:
-                        continue
-            available += 1
-            if on_progress and not downloading:
-                on_progress('saved', f'Using saved files {available} of {sessions} ({key}).', available, sessions)
-            if available == sessions:
-                break
-        prune_sqlite_history()
-        last_sync = ((cutoff, sessions), time.monotonic())
-        return sync_warning
+    result['warning'] = ' '.join(filter(None, (warning, result['warning']))) or None
+    return result
 
 
-def screen(min_turnover=10_000_000, *, cutoff=None, sessions=21, min_market_cap=None):
+def screen(min_turnover=SETTINGS['min_average_turnover_rupees'], *, cutoff=None, sessions=SESSIONS, min_market_cap=None, db=None):
+    db = DB if db is None else db
     cutoff = cutoff or analysis_date()
     sessions = session_count(sessions)
     empty = {'rows': [], 'topStocks': [], 'sectors': [], 'sessions': 0, 'requiredSessions': sessions, 'asOf': None, 'warning': 'No NSE history available for this date. Check the download message and try again.'}
-    if not DB.exists():
+    if not db.exists():
         return empty
-    with closing(sqlite3.connect(DB)) as connection:
+    with closing(sqlite3.connect(db)) as connection:
         connection.execute(SCHEMA)
+        connection.execute('BEGIN')
         dates = [r[0] for r in connection.execute('SELECT DISTINCT date FROM prices WHERE date <= ? ORDER BY date DESC LIMIT ?', (cutoff.isoformat(), sessions))]
         if not dates:
             return empty
         latest = dates[0]
-        rows = connection.execute('SELECT symbol, date, close, volume, turnover FROM prices WHERE date BETWEEN ? AND ? AND series = ? ORDER BY symbol, date DESC', (dates[-1], latest, 'EQ')).fetchall()
-    grouped = {}
-    for symbol, day, close, volume, turnover in rows:
-        grouped.setdefault(symbol, []).append((day, close, volume, turnover))
-    results = []
-    for symbol, history in grouped.items():
-        if len(history) < sessions or history[0][0] != latest or history[-1][0] != dates[-1] or history[-1][1] <= 0:
-            continue
-        if any(h[3] is None for h in history):
-            continue
-        avg_turnover = sum(h[3] for h in history) / sessions
-        if avg_turnover < min_turnover:
-            continue
-        change = (history[0][1] / history[-1][1] - 1) * 100
-        if change <= 0:
-            continue
-        results.append({'symbol': symbol, 'close': history[0][1], 'change': round(change, 2), 'change20': round(change, 2),
-                        'avgTurnover': round(avg_turnover), 'asOf': latest})
+        rows = connection.execute('SELECT symbol, date, close, turnover FROM prices WHERE date BETWEEN ? AND ? AND series = ? ORDER BY symbol, date DESC', (dates[-1], latest, 'EQ'))
+        results = []
+        for symbol, records in groupby(rows, key=itemgetter(0)):
+            history = list(records)
+            if len(history) < sessions or history[0][1] != latest or history[-1][1] != dates[-1] or history[-1][2] <= 0:
+                continue
+            if any(row[3] is None for row in history):
+                continue
+            avg_turnover = sum(row[3] for row in history) / sessions
+            if avg_turnover < min_turnover:
+                continue
+            close = history[0][2]
+            change = (close / history[-1][2] - 1) * 100
+            if change <= 0:
+                continue
+            results.append({'symbol': symbol, 'close': close, 'change': round(change, 2), 'change20': round(change, 2),
+                            'avgTurnover': round(avg_turnover), 'asOf': latest})
     results.sort(key=lambda row: (-row['change20'], row['symbol']))
     warning = None if len(dates) >= sessions else f'Only {len(dates)} of {sessions} requested sessions are available. Run the analysis again to continue downloading.'
     if (cutoff - date.fromisoformat(latest)).days > 4:
@@ -330,10 +403,10 @@ def screen(min_turnover=10_000_000, *, cutoff=None, sessions=21, min_market_cap=
     counts = Counter(row.get('sector') or 'Unclassified' for row in results)
     sectors = [{'name': name, 'gainers': count} for name, count in
                sorted(counts.items(), key=lambda item: (-item[1], item[0]))]
-    return {'rows': results[:100], 'topStocks': results[:5], 'sectors': sectors,
+    return {'rows': results[:SETTINGS['result_limit']], 'topStocks': results[:SETTINGS['top_stock_limit']], 'sectors': sectors,
             'matches': len(results), 'sessions': len(dates), 'requiredSessions': sessions, 'asOf': latest,
             'source': SOURCE, 'warning': warning,
-            'method': f'Price change from the first to last of {sessions} trading days ({sessions-1} intervals). Positive returns and average daily traded value of at least ₹1 crore. Unadjusted prices exclude dividends and corporate actions.'}
+            'method': f'Price change from the first to last of {sessions} trading days ({sessions-1} intervals). Positive returns and average daily traded value of at least ₹{min_turnover / 10_000_000:g} crore. Unadjusted prices exclude dividends and corporate actions.'}
 
 
 def enrich_gainers(rows, day, threshold):

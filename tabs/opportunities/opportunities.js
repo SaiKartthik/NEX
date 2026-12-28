@@ -1,6 +1,7 @@
 'use strict';
 const oEl = id => document.getElementById(id);
 const oMoney = n => '₹' + new Intl.NumberFormat('en-IN',{maximumFractionDigits:2}).format(n);
+let opportunitySettings;
 function oNotice(text, error=false) { oEl('opportunities-notice').textContent=formatDateText(text); oEl('opportunities-notice').classList.toggle('stale',error); }
 async function loadOpportunities() {
   const button=oEl('opportunities-refresh');
@@ -10,7 +11,9 @@ async function loadOpportunities() {
   if (!date) return oNotice('Enter a valid date in DD-MM-YYYY format.',true);
   const daysInput=oEl('opportunities-days');
   const days=Number(daysInput.value);
-  if (!Number.isInteger(days) || days<2 || days>100) return oNotice('Enter a whole number of trading days from 2 to 100.',true);
+  if (!Number.isInteger(days) || days<2 || days>opportunitySettings.maxDays) {
+    return oNotice(`Enter a whole number of trading days from 2 to ${opportunitySettings.maxDays}.`,true);
+  }
   const capInput=oEl('opportunities-market-cap');
   const cap=capInput.valueAsNumber;
   if (!Number.isFinite(cap) || cap<0) return oNotice('Enter a non-negative market cap in ₹ crore.',true);
@@ -48,7 +51,12 @@ function showOpportunityProgress(event) {
 
 async function readOpportunities(path) {
   const controller=new AbortController();
-  const timeout=setTimeout(()=>controller.abort(),65000);
+  let timeout;
+  function waitForProgress() {
+    clearTimeout(timeout);
+    timeout=setTimeout(()=>controller.abort(),opportunitySettings.progressTimeout*1000);
+  }
+  waitForProgress();
   try {
     const response=await fetch(path,{signal:controller.signal,cache:'no-store'});
     if(response.status===404) throw Error('This NEX server does not have the Opportunities API. Stop the old server, start NEX again, then reload.');
@@ -66,6 +74,7 @@ async function readOpportunities(path) {
       for (;;) {
         const {value,done}=await reader.read();
         if(done) break;
+        waitForProgress();
         pending+=decoder.decode(value,{stream:true});
         const lines=pending.split('\n');
         pending=lines.pop();
@@ -82,7 +91,7 @@ async function readOpportunities(path) {
       reader.releaseLock();
     }
   } catch(error) {
-    if(error.name==='AbortError') throw Error('The server took longer than 65 seconds. Check the NEX terminal, then try again. Downloaded files are reused.');
+    if(error.name==='AbortError') throw Error('NEX stopped sending progress. Try again to reuse the saved reports.');
     throw error;
   } finally {
     clearTimeout(timeout);
@@ -90,9 +99,10 @@ async function readOpportunities(path) {
 }
 function renderOpportunities(data) {
     const stocks=data.rows;
-    const topSectors=data.sectors.filter(sector=>sector.name!=='Unclassified').slice(0,5);
-    oEl('opportunities-history').textContent=`Selected date: ${formatDateText(data.requestedDate)} · Latest session used: ${formatDateText(data.asOf)||'unavailable'} · ${data.sessions} of ${data.requiredSessions} sessions · Showing ${stocks.length} of ${data.matches||0} matches`;
-    oEl('opportunities-method').textContent=data.method||'The screen needs 21 trading sessions of equity history.';
+    const topSectors=data.sectors.filter(sector=>sector.name!=='Unclassified').slice(0,opportunitySettings.topSectors);
+    oEl('opportunities-history').textContent=`Analyzed date: ${formatDateText(data.requestedDate)} · Latest session used: ${formatDateText(data.asOf)||'unavailable'} · ${data.sessions} of ${data.requiredSessions} requested sessions · Showing ${stocks.length} of ${data.matches||0} matches`;
+    oEl('opportunities-method').textContent=data.method||`This analysis requires ${data.requiredSessions} trading sessions.`;
+    oEl('opportunities-results').hidden=false;
     oEl('opportunities-rows').replaceChildren();
     const sectorRows=oEl('opportunities-sector-rows');
     sectorRows.replaceChildren();
@@ -103,6 +113,13 @@ function renderOpportunities(data) {
         td.textContent=value;
         tr.append(td);
       }
+      const newsCell=document.createElement('td');
+      const newsLink=document.createElement('a');
+      newsLink.href='#sector-news/sector/'+encodeURIComponent(sector.name);
+      newsLink.textContent='Sector news';
+      newsLink.setAttribute('aria-label', 'Search news for '+sector.name);
+      newsCell.append(newsLink);
+      tr.append(newsCell);
       sectorRows.append(tr);
     }
     oEl('opportunities-sectors').hidden=!topSectors.length;
@@ -139,9 +156,24 @@ function renderOpportunities(data) {
       }
     }
 }
-oEl('opportunities-date').value = formatDateText(
-  new Date(Date.now() + 330 * 60000).toISOString().slice(0,10));
-oEl('opportunities-refresh').disabled=false;
+fetch('/api/opportunities/settings', {cache:'no-store'}).then(response=>{
+  if (!response.ok) throw Error('Settings unavailable');
+  return response.json();
+}).then(settings=>{
+  opportunitySettings=settings;
+  oEl('opportunities-date').value=formatDateText(settings.date);
+  oEl('opportunities-days').value=settings.days;
+  oEl('opportunities-days').max=settings.maxDays;
+  oEl('opportunities-market-cap').value=settings.minMarketCap;
+  oEl('opportunities-turnover').textContent=oMoney(settings.minTurnover);
+  oEl('opportunities-sector-title').textContent=`Top ${settings.topSectors} sectors by number of gainers`;
+  oEl('opportunities-refresh').disabled=false;
+}).catch(()=>oNotice('Analysis settings could not load. Restart NEX and reload the page.',true));
+oEl('opportunities-date-form').addEventListener('input', ()=>{
+  oEl('opportunities-history').textContent='Select Analyze to run with these settings.';
+  oEl('opportunities-results').hidden=true;
+  oEl('opportunities-sectors').hidden=true;
+});
 oEl('opportunities-date-form').addEventListener('submit', event=>{
   event.preventDefault();
   loadOpportunities();

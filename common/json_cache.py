@@ -13,7 +13,7 @@ CACHE_AGE = 10 * 24 * 60 * 60
 CACHE_LIMIT = 30
 ROOT_FILES = (
     'companies.json', 'gainers.json', 'ipo-current.json', 'ipo-upcoming.json',
-    'nse-deals.json', 'opportunities-caps.json', 'opportunities-sectors.json',
+    'nse-deals.json', 'opportunities-caps.json', 'opportunities-sectors.json', '52-week-highs.json',
 )
 RESEARCH_FILE = re.compile(r'[A-Z0-9][A-Z0-9&.\-]{0,29}\.json\Z')
 LOCK = threading.RLock()

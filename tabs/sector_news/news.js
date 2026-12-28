@@ -9,12 +9,35 @@
   const pct = value => value == null ? 'Unavailable' : value.toFixed(2) + '%';
   const count = new Intl.NumberFormat('en-IN');
   let activeRequest;
+  let filtersLoaded = false;
+  let engineReady = false;
   const today = new Date(Date.now() + 330 * 60_000);
   el('end').value = formatDateText(today.toISOString().slice(0, 10));
   today.setUTCDate(today.getUTCDate() - 6);
   el('start').value = formatDateText(today.toISOString().slice(0, 10));
 
   function applyStockLink() {
+    const sectorMatch = /^#sector-news\/sector\/([^/]+)$/.exec(location.hash);
+    if (sectorMatch) {
+      activeRequest?.abort();
+      if (!filtersLoaded) return;
+      let sector;
+      try {
+        sector = decodeURIComponent(sectorMatch[1]);
+      } catch {
+        el('status').textContent = 'Choose a sector to search for news.';
+        return;
+      }
+      if (![...el('sector').options].some(option => option.value === sector)) {
+        el('status').textContent = 'This sector is unavailable. Choose a sector from the list.';
+        return;
+      }
+      el('sector').value = sector;
+      el('symbol').value = '';
+      el('results').hidden = true;
+      if (engineReady) analyze();
+      return;
+    }
     const match = /^#sector-news\/([A-Za-z0-9%&.\-]+)$/.exec(location.hash);
     if (!match) return;
     try {
@@ -92,7 +115,8 @@
   }
 
   async function analyze(event) {
-    event.preventDefault();
+    event?.preventDefault();
+    activeRequest?.abort();
     const start = parseDisplayDate(el('start').value.trim());
     const end = parseDisplayDate(el('end').value.trim());
     if (!start || !end || start > end) {
@@ -110,6 +134,14 @@
     try {
       const response = await fetch('/api/sector-news?' + query, { signal: controller.signal });
       const data = await response.json();
+      if (activeRequest !== controller || controller.signal.aborted) return;
+      if (data.setupRequired) {
+        engineReady = false;
+        el('status').textContent = data.message;
+        el('status').classList.add('stale');
+        el('load').disabled = true;
+        return;
+      }
       if (!response.ok) throw new Error(data.error || 'Sector news is temporarily unavailable.');
       render(data);
     } catch (error) {
@@ -118,8 +150,10 @@
       el('status').textContent = controller.signal.aborted ? 'The feeds took too long. Try again shortly.' : error.message;
     } finally {
       clearTimeout(timeout);
-      activeRequest = null;
-      el('load').disabled = false;
+      if (activeRequest === controller) {
+        activeRequest = null;
+        el('load').disabled = !engineReady;
+      }
     }
   }
 
@@ -131,7 +165,18 @@
     return response.json();
   }).then(data => {
     for (const sector of data.sectors) el('sector').add(new Option(sector, sector));
+    filtersLoaded = true;
+    engineReady = data.ready !== false;
+    el('load').disabled = !engineReady;
+    if (!engineReady) {
+      el('status').textContent = data.message;
+      el('status').classList.add('stale');
+      el('load').disabled = true;
+    }
+    applyStockLink();
   }).catch(() => {
-    el('status').textContent = 'Sector filters are unavailable. Search all sectors or enter a stock symbol.';
-  }).finally(() => { el('load').disabled = false; });
+    el('status').textContent = 'Sector filters are unavailable. Restart NEX and reload this page.';
+    el('status').classList.add('stale');
+    el('load').disabled = true;
+  });
 })();

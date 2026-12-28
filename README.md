@@ -1,84 +1,131 @@
 # NEX
 
-Navigate. Evaluate. Execute.
+### Navigate. Evaluate. Execute.
 
-NSE gainers, IPOs and company research. Python server with plain HTML/CSS/JavaScript. No Node.js or React. Market/IPO features use Python's standard library; Screener research uses Beautiful Soup. No AI API key is needed for links to Screener's own AI summaries.
+NEX is a Python-powered workspace for exploring Indian equities. It brings NSE market lists, historical screening, company research, charts, sector news and a stock-by-stock Deep Research view into one responsive web app.
 
-## Run
+> **Data note:** NEX presents research inputs and historical observations. It does not provide investment advice, guaranteed predictions or buy/sell recommendations. NSE and third-party sources may be delayed, incomplete or temporarily unavailable.
 
-On this computer, double-click `start.bat`, then open http://127.0.0.1:8765. A portable Python runtime is in `.runtime/python/`.
+## At a glance
 
-Elsewhere, install Python 3.11+ and run `python app.py`. Optional: `python app.py --port 8766`. The server binds only to this computer. Stop with Ctrl+C.
+| Area | What it does |
+| --- | --- |
+| **Market leaders** | Displays NSE's published daily gainers list, with search, filters and CSV export. |
+| **Opportunities** | Builds a historical screen from saved daily NSE equity reports. |
+| **Stock research** | Shows available company metrics, peers, sector comparisons, deal information and links to Screener summaries. |
+| **Deep Research** | Lets you fill up to five stock slots and inspect one selected stock's saved one-year daily movement at a time. |
+| **Charts** | Displays available NSE daily candles and supported chart indicators. |
+| **Sector News** | Groups news coverage and labels events and sentiment using transparent keyword rules. It does not use generative AI. |
+| **IPO Calendar** | Displays current and upcoming issues from NSE when its feeds are available. |
 
-To share NEX on your local network, run `python app.py --host 0.0.0.0 --port 9997` and open `http://<server-local-ip>:9997` on another device on the same network. Allow inbound TCP port 9997 on the host's private-network firewall if needed. NEX has no login, so devices that can reach the port can use the app. Personal worksheets remain in each browser. PWA installation from another device requires HTTPS.
+## Start NEX
 
-On Linux, macOS or Termux, run `sh launch.sh`. It installs the required Python package and starts NEX at http://127.0.0.1:9997. Pass an argument to override the port (for example, `sh launch.sh --port 8766`).
+### Windows
 
-To install on the same Android phone running Termux, open http://127.0.0.1:9997 in Chrome and tap **Install NEX** when offered, or use the browser's **Add to Home screen** menu. On iPhone, open the app in Safari and use **Share → Add to Home Screen**. Installation requires a secure context: localhost works on the same device; accessing another device's IP address requires HTTPS. The app shell can open offline, but live market, IPO and research requests still need the local Python server and network access. Restart `launch.sh` after installing when you want current data.
+Double-click `start.bat`, then open [http://127.0.0.1:8765](http://127.0.0.1:8765). The launcher uses `.runtime/python/` when the portable runtime is present; otherwise it uses Python from `PATH`.
 
-Use the **Dark mode / Light mode** button at the top of the app to switch themes. NEX follows your device's theme until you choose one; your choice is saved in that browser or installed app.
+### Linux, macOS or Termux
 
-## Data
+```sh
+sh launch.sh
+```
 
-- Top gainers: NSE website's `/api/live-analysis-variations?index=gainers` endpoint. All securities, Nifty 50, Bank Nifty, Nifty Next 50 and F&O categories; up to 20 published gainers per category. This is not a full-market screener. Daily gain is calculated from last price versus previous close. Volume and traded-value units are retained from NSE. Search and filters apply to the returned list only.
-- The exchange timestamp is displayed verbatim as IST. The latest session can precede today on weekends, holidays or delayed updates. No tick-by-tick or guaranteed real-time claim.
-- Refresh requests are limited to once per minute. The last successful snapshot is saved under `data/`. Failed refreshes show an explicit warning and the saved snapshot, if available. Nothing is fabricated.
-- Your source: https://www.nseindia.in/market-data/52-week-high-equity-market . Its direct JSON feed returned access denied during setup. This view uses the NSE CSV you download from that page. Choose the date displayed on NSE and import the file. The imported list stays in the browser tab only. It is separate from top daily gainers. CSV column mapping supports Symbol, Series, LTP, %chng and common high-price headings; missing optional fields appear as dashes.
-- CSV export includes the visible rows and their source timestamp.
-- Stock search: search company names or symbols across NSE's official equity directory (`EQUITY_L.csv`), cached for 24 hours. Results include company name, symbol, series, ISIN and an NSE quote link. Only stocks present in the saved gainers snapshot show a price, with its timestamp; this is not a separate live quote feed. The NSE autocomplete and quote endpoints denied requests during implementation. Search returns the first 30 matches and reports the full match count.
-- Older running servers may return HTTP 404 for the new search route while already serving the updated page. The browser then searches a bundled copy of the official company directory and displays its download date. To refresh that compatibility snapshot, first run a successful search against the updated server, then run `python scripts/update_search_snapshot.py`. Restarting Python after backend updates enables the normal search API.
-- Full-universe opportunity screening uses separately imported daily EQ reports, described below. The top-gainers feed remains a limited published list.
+The launcher installs packages from `requirements.txt` and starts the server on port `9997`. To use another port:
 
-## Opportunities and decision worksheet
+```sh
+sh launch.sh --port 8766
+```
 
-Open **Opportunities**, enter an ending date in DD-MM-YYYY and a trading-day count from 2 to 100, then select **Analyze**. NEX saves individual NSE daily equity CSVs under `Database/` and indexes equity rows in SQLite under `data/`. The screen shows the requested count, latest session used and download errors. Downloads run in bounded batches and reuse saved files when retried.
+Open [http://127.0.0.1:9997](http://127.0.0.1:9997) (or the port you selected). Stop the server with `Ctrl+C`.
 
-NSE CSVs and indexed SQLite sessions are retained for up to 30 days from when they were saved or imported, with a maximum of 100 files and 100 trading sessions respectively. Cleanup runs at server startup and during analysis, removing the oldest first. SQLite is compacted after records are removed. Other files in `Database/` are not managed. Historical trading dates can be reimported if the NSE source is available.
+### Other Python installations
 
-The generated JSON snapshots in `data/` and `data/research/` share a 30-file cap and expire 10 days after the last successful write. NEX prunes them on startup and when saving a snapshot, and discards expired files when accessed. This covers market gainers, the company directory, IPO feeds, deals, research and Opportunities reference data.
+Use Python 3.11 or later, install dependencies, and start the app:
 
-The screen compares the first and last closing prices in the selected period and filters for positive returns and at least ₹1 crore average daily traded value. A period of 21 trading days contains 20 return intervals. A weekend or holiday uses the latest available preceding session.
+```sh
+python -m pip install -r requirements.txt
+python app.py --port 8765
+```
 
-The decision worksheet saves your symbol, intended holding period, bear/base/bull prices, thesis and disconfirming risks in that browser's local storage. It does not automatically sync between devices or compute predictions. Prices are not adjusted for splits or dividends, and the app does not yet have a validated forecast or historical backtest. Historical prices, corporate actions, point-in-time financial statements, benchmark prices, trading costs and delisted stocks are needed before a model result should guide a purchase.
+The current server accepts `--port`; it binds to localhost. It does not accept `--host`. For LAN or public access, place NEX behind a correctly configured reverse proxy or tunnel and protect access appropriately. NEX itself has no user accounts.
 
-## Current & upcoming IPOs
+## Deep Research
 
-Select **IPO Calendar** in the sidebar. The app requests NSE current-issue and upcoming-issue feeds, limits refreshes to once a minute and saves successful snapshots. IPOs are classified by their published offer dates using Indian Standard Time. Closed issues are excluded and missing dates appear separately as **Dates to confirm**. A current issue's dates include today; this does not guarantee that the bidding window is open at the moment.
+1. Open **Deep Research**.
+2. Search by NSE symbol or company name and choose a result to fill the selected slot.
+3. Fill up to five slots. Select a filled slot to make it the only stock shown in the detail view.
+4. Use **Refresh stock data** to reload its summary from saved SQLite history.
 
-The IPO table includes **Issue size (shares)** from NSE's `issueSize` field and a separate **Security type** column (for example Equity or SME). Issue size is a share count, not a rupee value. CSV imports accept Issue Size, Issue Size (Shares), Shares Offered, Offered/Reserved and Security Type headings. Missing values appear as **Not supplied**.
+The movement view counts advances, dips and unchanged closes against the previous saved NSE session. It also shows unclassified sessions, sessions with saved closes, sessions with positive reported volume, and a daily pictograph. The view covers the trailing 365 calendar days and can be partial when history is missing. The data comes from NSE daily reports saved by **Opportunities**; running Deep Research does not fetch missing reports. Prices are not adjusted for splits or dividends.
 
-Live retrieval through the Python app was verified with four upcoming issues on 26 December 2026. Direct shell requests returned HTTP 403, so access can vary by client and over time. Feed failures are reported as unavailable, rather than claiming there are no IPOs. As a fallback, download a CSV from the linked NSE page and use **Import an NSE IPO CSV**. Supported fields include Company Name, Issue Start Date, Issue End Date, Price Band and Lot Size; optional missing fields are marked **Not supplied**. Imported data remains in the tab and is replaced by the next successful refresh. Saved automatic snapshots retain their retrieval time and show warnings on feed failures.
+## Opportunities and saved history
 
-Restart the Python server after backend changes so the `/api/ipos` routes are available.
+Open **Opportunities**, enter an ending date in `DD-MM-YYYY`, set a trading-session count from 2 to 365, and select **Analyze**. The default is 21 sessions. NEX downloads missing daily NSE equity reports as needed, saves CSVs under `Database/`, and indexes imported equity data in SQLite under `data/`. Existing saved reports are reused. The screen can filter by market capitalization and ranks qualifying stocks and sectors by the configured rules.
 
-## Stock research from Screener
+The decision worksheet stores a thesis, holding period, price scenarios and risks in the current browser's local storage. It is a place to record assumptions, not a forecast or shared account database.
 
-Select **Stock research** in the sidebar, enter an NSE symbol/company name or a Screener company link, then choose the matching company. The market search results also have a **Research stock** link. Example: http://127.0.0.1:8765/#research/VBL . Consolidated statements are requested first; a missing consolidated page falls back to standalone, labelled in the UI. Public company data is cached for 10 minutes; explicit refresh has a one-minute minimum interval. Failures retain the saved timestamp and display a warning.
+### Retention defaults
 
-Research includes market cap in ₹ crore, ratios, Screener's displayed industry peers, financial peer rankings, source-linked sector benchmarks when verified through index membership, and recent transcript/presentation/recording links. Sector comparisons use source-reported daily and one-year price changes; excess return is computed only when source quote dates match. Dividends are not included. Peer rankings use the displayed sample, including the target, not the whole industry; valid sample sizes are shown for each metric. VBL's source says no strong listed competitors were found, so its displayed peers should not be treated as close competitors.
+| Data | Default policy | Cleanup behavior |
+| --- | --- | --- |
+| Daily NSE CSV files in `Database/` | 60 days; maximum 400 files | Expired files are pruned; oldest saved files are removed when over the count limit. |
+| SQLite daily sessions | 30 days after import; maximum 365 sessions | Expired sessions are removed; least recently imported sessions are removed when over the session limit. |
+| JSON snapshots under `data/` | 10 days; maximum 30 files | Pruned at startup and when snapshots are saved or accessed. |
 
-The **analytics score** is an NEX financial-quality heuristic, not a Screener score: ROCE/30 capped at 1 ×25; ROE/25 capped at 1 ×20; three-year sales CAGR/20 capped at 1 ×20; three-year profit CAGR/20 capped at 1 ×20; and clamp(1 − debt/equity/2, 0, 1) ×15. Negative component contributions floor at zero. Debt/equity is borrowings divided by equity capital plus reserves from the latest balance-sheet column. Missing inputs are excluded and remaining weights rescaled, with coverage shown. No aggregate is shown below 60% coverage or for financial-sector industries, where this model is unsuitable. This is not a validated investment or valuation model.
+Edit the commented `config.toml` to change the Opportunities defaults, thresholds, result limits, timeouts and retention values. Restart NEX after editing. SQLite and CSV history are shared by users of the same server; worksheet content remains per browser.
 
-**AI summaries** link directly to Screener's published Concall Summary pages, as requested; Screener may require sign-in or a subscription. The app does not access protected summary contents or generate substitute AI text. Transcript links point to their original filings. No meeting audio is downloaded.
+## Data sources and interpretation
 
-Bulk/block deals are a supplementary **NSE** source because they are not listed on the public Screener company page. **Load NSE deals** checks only the latest session provided by NSE's large-deal snapshot, states its date and links to NSE history. No matching disclosures in that session does not mean there were no earlier deals. The historical endpoints returned service-unavailable errors during implementation; a 30-day deal history is not claimed.
+- **Market leaders:** NSE's published top-gainers endpoint. The source list is limited to the categories and rows NSE publishes; it is not a full-market ranking. The displayed session timestamp is from the source and can be earlier than today.
+- **52-week highs:** NEX fetches the latest available NSE adjusted high/low CSV. Price and volume are taken from a saved daily report when the matching date is available.
+- **Stock directory:** NSE's official equity directory, cached locally. A price is shown only when the symbol is present in the saved market-leaders snapshot.
+- **Company research:** Public Screener pages. Screener's own AI summaries are linked where available; NEX does not reproduce protected summaries or generate replacement text. Bulk/block-deal information is sourced separately from NSE.
+- **Charts:** Daily OHLCV data from saved NSE Bhavcopy reports. Intraday timeframes are not available from this source.
+- **Sector News:** `gnews` search results and the `fin-news` CNBC feed. NEX clusters similar headlines and uses keyword rules for sector/event classification and indicative sentiment. Coverage is partial; reported associations with market movement do not prove causation.
+- **IPO Calendar:** NSE issue feeds. Availability and completeness depend on the upstream service.
 
-On this computer dependencies are installed under `.runtime/packages`. To set up research again with portable Python, run `.runtime\python\python.exe scripts/setup_research.py`; it downloads pure-Python wheels from PyPI and checks their published checksums. With a regular Python installation use `python -m pip install -r requirements.txt`. Public website layouts can change; parse failures are reported rather than filled with invented values. Review data-use permissions before public deployment.
+NSE website endpoints are not a contracted developer feed. Their structure, access rules and availability can change. Check source links and timestamps before relying on a figure, and confirm data display and redistribution rights before public deployment.
 
-NSE website endpoints are not a contracted developer feed and can change or deny requests. Use a licensed provider and confirm display/redistribution rights before public deployment.
+## PWA and themes
 
-## Sector News
+NEX can be installed from a compatible browser as a Progressive Web App. Use HTTPS when installing from another device; localhost is treated as a secure context on the same device. The cached app shell can open offline, but live feeds and server-backed research still require the NEX server and a network connection. Light and dark theme preferences are saved in that browser.
 
-Install the dependencies with `python -m pip install -r requirements.txt` using the Python that starts NEX. Select **Sector News**, choose India or Global coverage, set a date range of up to 91 days, and optionally choose a sector or enter an NSE symbol. **Related news** in Stock Research fills in the stock symbol.
+## Project layout
 
-Google News RSS search through `gnews` provides dated search results. The CNBC feed through `fin-news` provides recent headlines. These feeds supply partial coverage, and some publisher links go through Google News. NEX groups similar headlines with TF-IDF cosine similarity, keeps the original source links and timestamps, and uses keyword rules to report indicative sentiment, companies, event types and an explicit event date when available.
+```text
+app.py                 Python HTTP server and route assembly
+common/                Shared shell, navigation, styles and PWA assets
+tabs/                  Feature-specific panels, scripts, styles and Python modules
+Database/              Saved NSE daily CSV reports
+data/                  SQLite history and cached JSON snapshots
+config.toml            Commented Opportunities settings
+requirements.txt       Python dependencies
+launch.sh              Linux, macOS and Termux launcher
+start.bat              Windows launcher
+```
 
-The market comparison uses trading reports saved by Opportunities. It compares matched shares and published coverage, shows the saved sessions used, and reports Pearson correlation only with at least five matched sessions and varying observations. The comparison uses current sector membership and reports associations without attributing price moves to articles.
+The browser UI uses plain HTML, CSS and JavaScript. There is no Node.js or React build step.
 
-## Verification
+## Dependencies and checks
 
-Use `{v1.0} Short heading` for commit subjects. For example, `{v1.0} Update opportunity screening`.
+Install all Python dependencies with:
 
-Each folder under `tabs/` contains its panel, browser script, styles, and Python logic. The shared page shell, navigation, styles, icons, and PWA files are under `common/`. Start NEX through the root `app.py` as usual. The server assembles the dashboard and serves the same public URLs. Local history and saved feed files are stored in `data/`.
+```sh
+python -m pip install -r requirements.txt
+```
 
-Run `.runtime\python\python.exe -m unittest discover -s tests -v` (or `python -m unittest discover -s tests -v`). Tests cover ranking, malformed responses, CSV normalization and unavailable-feed fallback. Live feed availability is checked separately.
+The project test suite can be run with:
+
+```sh
+python -m unittest discover -s tests -v
+```
+
+Feed availability is external and is not guaranteed by a passing local test run. Restart the Python server after backend changes.
+
+## Change history convention
+
+When creating commits, use `{v1.0} Short heading` as the subject, for example:
+
+```text
+{v1.0} Document Deep Research
+```

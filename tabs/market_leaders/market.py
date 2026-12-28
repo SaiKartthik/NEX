@@ -6,7 +6,7 @@ import math
 import re
 import threading
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 from urllib.parse import quote
@@ -17,6 +17,9 @@ from common.paths import DATA
 FEED = 'https://www.nseindia.com/api/live-analysis-variations?index=gainers'
 SOURCE = 'https://www.nseindia.com/market-data/top-gainers-loosers'
 HIGH_SOURCE = 'https://www.nseindia.in/market-data/52-week-high-equity-market'
+HIGH_CSV = 'https://nsearchives.nseindia.com/content/CM_52_wk_High_low_{:%d%m%Y}.csv'
+HIGH_LOCK = threading.Lock()
+HIGH_LAST_ATTEMPT = float('-inf')
 GROUPS = {'allSec': 'All NSE securities', 'NIFTY': 'Nifty 50', 'BANKNIFTY': 'Bank Nifty', 'NIFTYNEXT50': 'Nifty Next 50', 'FOSec': 'F&O securities'}
 LOCK = threading.Lock()
 LAST_ATTEMPT = 0
@@ -132,6 +135,104 @@ def gainers():
             if cached:
                 return dict(cached, cached=True, warning=message + ' Showing the last saved snapshot.')
             raise ValueError(message + ' Retry later or open the NSE source page.') from error
+
+
+def report_highs(text, day):
+    from tabs.opportunities.opportunities import download_day
+
+    stream = io.StringIO(text)
+    reader = csv.reader(stream)
+    expected = day.strftime('%d-%b-%Y').casefold()
+    if not any(row and row[0].strip().casefold() == 'effective for ' + expected
+               for row in (next(reader, []), next(reader, []))):
+        raise ValueError('NSE 52-week report date is missing or incorrect.')
+    report = csv.DictReader(stream)
+    required = {'SYMBOL', 'SERIES', 'Adjusted_52_Week_High', '52_Week_High_Date'}
+    if not required.issubset(report.fieldnames or ()):
+        raise ValueError('NSE 52-week report columns have changed.')
+    dated_highs = []
+    for row in report:
+        symbol = (row['SYMBOL'] or '').strip()
+        high = number(row['Adjusted_52_Week_High'])
+        if not symbol or row['SERIES'] != 'EQ' or high is None or high <= 0:
+            continue
+        try:
+            high_day = datetime.strptime((row['52_Week_High_Date'] or '').strip(), '%d-%b-%Y').date()
+        except ValueError:
+            continue
+        if high_day <= day:
+            dated_highs.append((high_day, symbol, high))
+    latest = max((high_day for high_day, _, _ in dated_highs), default=None)
+    if latest is None:
+        return None, []
+    try:
+        daily_report = download_day(latest, allow_network=False)
+    except (OSError, ValueError):
+        daily_report = None
+    quotes = {}
+    if daily_report:
+        for row in csv.DictReader(io.StringIO(daily_report)):
+            if row.get('TradDt') == latest.isoformat() and row.get('SctySrs') == 'EQ':
+                quotes[row.get('TckrSymb')] = row
+    rows = []
+    for high_day, symbol, high in dated_highs:
+        if high_day != latest:
+            continue
+        quote = quotes.get(symbol, {})
+        close = number(quote.get('ClsPric'))
+        previous = number(quote.get('PrvsClsgPric'))
+        rows.append(dict(symbol=symbol, series='EQ', price=close,
+                         gain=(close / previous - 1) * 100 if close is not None and previous else None,
+                         high=high, volume=number(quote.get('TtlTradgVol')), turnover=number(quote.get('TtlTrfVal'))))
+    rows.sort(key=lambda row: (row['gain'] is None, -(row['gain'] or 0), row['symbol']))
+    return latest, rows
+
+
+def highs():
+    from tabs.opportunities.opportunities import analysis_date
+
+    global HIGH_LAST_ATTEMPT
+    path = DATA / '52-week-highs.json'
+    with HIGH_LOCK:
+        try:
+            cached = read_json_cache(path)[0]
+            if 'reportDate' not in cached:
+                cached = None
+        except (OSError, ValueError):
+            cached = None
+        now = time.monotonic()
+        if now - HIGH_LAST_ATTEMPT < 60:
+            if cached is not None:
+                return cached
+            raise ValueError('NSE 52-week highs are temporarily unavailable. Try again in a minute.')
+        HIGH_LAST_ATTEMPT = now
+        try:
+            today = analysis_date()
+            for offset in range(8):
+                day = today - timedelta(days=offset)
+                source = HIGH_CSV.format(day)
+                try:
+                    request = Request(source, headers={'User-Agent': 'Mozilla/5.0', 'Accept': 'text/csv'})
+                    with urlopen(request, timeout=6) as response:
+                        content = response.read(2_000_001)
+                except HTTPError as error:
+                    error.close()
+                    if error.code in (404, 410):
+                        continue
+                    raise
+                if len(content) > 2_000_000:
+                    raise ValueError('NSE 52-week report is too large.')
+                latest, rows = report_highs(content.decode('utf-8-sig'), day)
+                snapshot = dict(rows=rows, asOf=latest.isoformat() if latest else None,
+                                reportDate=day.isoformat(), source=source, warning=None,
+                                fetchedAt=datetime.now(timezone.utc).isoformat())
+                write_json_cache(path, snapshot)
+                return snapshot
+        except (OSError, ValueError, csv.Error):
+            pass
+        if cached is not None:
+            return dict(cached, warning='NSE could not refresh the CSV. Showing the last saved report.')
+        raise ValueError('The latest NSE 52-week CSV is unavailable. Try again in a minute.')
 
 
 def import_highs(text, as_of):

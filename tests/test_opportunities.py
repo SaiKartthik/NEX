@@ -32,7 +32,7 @@ class OpportunityTests(unittest.TestCase):
                 csv_text += f'{day},DOWN,EQ,{120-i},20000000\n'
                 csv_text += f'{day},SMALL,EQ,{100+i},1000\n'
                 opportunities.import_csv(csv_text, day)
-            result = opportunities.screen()
+            result = opportunities.screen(sessions=21)
             self.assertEqual(result['sessions'], 21)
             self.assertEqual([row['symbol'] for row in result['rows']], ['UP'])
             self.assertAlmostEqual(result['rows'][0]['change20'], 20)
@@ -57,7 +57,8 @@ class OpportunityTests(unittest.TestCase):
             self.assertEqual(result['requiredSessions'],2)
             self.assertAlmostEqual(result['rows'][0]['change'],10)
             self.assertFalse(opportunities.screen(cutoff=date(2020,1,3),sessions=3)['rows'])
-            for count in ('', '1', '253', '2.5'):
+            self.assertEqual(opportunities.session_count('365'), 365)
+            for count in ('', '1', '366', '2.5'):
                 with self.assertRaises(ValueError):
                     opportunities.session_count(count)
 
@@ -65,18 +66,25 @@ class OpportunityTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory, patch.object(opportunities, 'CSV_DIR', Path(directory)):
             root = Path(directory)
             now = 2_000_000_000
-            for index in range(102):
-                path = root / f'BhavCopy_NSE_CM_0_0_0_{20200101+index:08d}_F_0000.csv'
+            for index in range(402):
+                day = date(2020, 1, 1) + timedelta(days=index)
+                path = root / f'BhavCopy_NSE_CM_0_0_0_{day:%Y%m%d}_F_0000.csv'
                 path.write_text('test')
                 os.utime(path, (now-index, now-index))
             expired = root / 'BhavCopy_NSE_CM_0_0_0_20190101_F_0000.csv'
             expired.write_text('test')
-            os.utime(expired, (now-31*86400, now-31*86400))
+            os.utime(expired, (now-60*86400, now-60*86400))
+            within_retention = root / 'BhavCopy_NSE_CM_0_0_0_20190102_F_0000.csv'
+            within_retention.write_text('keep')
+            os.utime(within_retention, (now-31*86400, now-31*86400))
             unrelated = root / 'my-notes.csv'
             unrelated.write_text('keep')
+            with patch.object(opportunities, 'MAX_CSV_FILES', 500):
+                opportunities.prune_csv_cache(now)
+            self.assertTrue(within_retention.exists())
             opportunities.prune_csv_cache(now)
             self.assertFalse(expired.exists())
-            self.assertEqual(len(list(root.glob('BhavCopy*.csv'))), 100)
+            self.assertEqual(len(list(root.glob('BhavCopy*.csv'))), 400)
             self.assertTrue(unrelated.exists())
 
     def test_sqlite_retention_expires_and_limits_sessions(self):

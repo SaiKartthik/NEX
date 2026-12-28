@@ -1,0 +1,36 @@
+# NEX Opportunities settings. Restart NEX after editing this file.
+[opportunities]
+# Default ending date in YYYY-MM-DD. Leave blank to use today's date in India.
+default_date = ""
+
+# Trading sessions, excluding weekends and exchange holidays. Each session uses one daily report.
+default_trading_days = 21
+max_trading_days = 365
+
+# Default market cap threshold in rupees crore. Use 0 to include any size.
+default_market_cap_crore = 10000
+
+# Minimum average daily traded value in rupees. 10000000 equals one crore.
+min_average_turnover_rupees = 10000000
+
+# Maximum rows in the main table and in each top-ranked list.
+result_limit = 100
+top_stock_limit = 5
+top_sector_limit = 5
+
+# Time allowed to fetch missing reports per analysis attempt, in seconds.
+# Larger selections can need several minutes. The browser receives progress while NEX works.
+download_budget_seconds = 300
+
+# Browser wait time without a progress update, in seconds.
+progress_timeout_seconds = 65
+
+[opportunities.retention]
+# Daily CSV age starts when the file was saved.
+csv_days = 60
+csv_files = 400
+
+# SQLite sessions expire after this age or when the session count exceeds its limit.
+# When the limit is exceeded, the least recently imported session is removed.
+sqlite_days = 30
+sqlite_sessions = 365

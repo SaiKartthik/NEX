@@ -34,7 +34,7 @@ async function loadChart(symbol) {
   const timeframe = document.getElementById('chart-timeframe').value;
   chartStatus.textContent = 'Loading locally saved NSE daily reports…';
   try {
-    if (!window.LightweightCharts) throw Error('Chart library unavailable. Check your internet connection and reload.');
+    if (!window.LightweightCharts) throw Error('The chart could not start. Reload NEX and try again.');
     const query = new URLSearchParams({symbol, timeframe});
     const response = await fetch('/api/chart?' + query);
     const data = await response.json();

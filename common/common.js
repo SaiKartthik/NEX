@@ -96,7 +96,8 @@ const deckTitles = {
   chart: 'Price chart',
   'sector-news': 'Sector News',
   ipos: 'IPO Calendar',
-  research: 'Stock research'
+  research: 'Stock research',
+  'deep-research': 'Deep Research'
 };
 
 function showDeck() {

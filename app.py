@@ -15,13 +15,16 @@ from common.paths import ROOT
 from common.json_cache import prune_json_cache
 from tabs.market_leaders import market
 
-PANELS = ('market_leaders', 'opportunities', 'stock_research', 'chart', 'sector_news', 'ipo_calendar')
+PANELS = ('market_leaders', 'opportunities', 'stock_research', 'deep_research', 'chart', 'sector_news', 'ipo_calendar')
 JAVASCRIPT = 'application/javascript; charset=utf-8'
 CSS = 'text/css; charset=utf-8'
 ASSETS = {
+    '/deep-research.js': ('tabs/deep_research/research.js', JAVASCRIPT),
+    '/deep-research.css': ('tabs/deep_research/style.css', CSS),
     '/sector-news.js': ('tabs/sector_news/news.js', JAVASCRIPT),
     '/sector-news.css': ('tabs/sector_news/style.css', CSS),
     '/chart.js': ('tabs/chart/chart.js', JAVASCRIPT),
+    '/lightweight-charts.js': ('tabs/chart/vendor/lightweight-charts.js', JAVASCRIPT),
     '/chart.css': ('tabs/chart/chart.css', CSS),
     '/common.js': ('common/common.js', JAVASCRIPT),
     '/style.css': ('common/style.css', CSS),
@@ -64,9 +67,21 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = self.path.split('?')[0]
-        if path == '/api/sector-news/sectors':
+        if path == '/api/deep-research':
+            from tabs.deep_research.research import summarize
+            try:
+                params = parse_qs(urlsplit(self.path).query)
+                self.send(200, summarize(params.get('symbol', [])))
+            except ValueError as error:
+                self.send(400, {'error': str(error)})
+            except sqlite3.Error:
+                self.send(503, {'error': 'Saved stock history is temporarily unavailable.'})
+        elif path == '/api/sector-news/sectors':
             from tabs.sector_news.rules import SECTORS
-            self.send(200, {'sectors': sorted(SECTORS)})
+            installed = all(importlib.util.find_spec(module) for module in ('gnews', 'finnews', 'sklearn'))
+            self.send(200, {'sectors': sorted(SECTORS), 'ready': installed,
+                            'message': 'News engine ready.' if installed else
+                            'News engine packages are missing. Install them with python -m pip install -r requirements.txt, then restart NEX.'})
         elif path == '/api/sector-news':
             from tabs.sector_news.engine import news
             try:
@@ -78,7 +93,8 @@ class Handler(BaseHTTPRequestHandler):
             except BlockingIOError as error:
                 self.send(503, {'error': str(error)})
             except ImportError:
-                self.send(503, {'error': 'Sector News dependencies are missing. Run python -m pip install -r requirements-sector-news.txt with the Python that runs NEX.'})
+                self.send(200, {'setupRequired': True,
+                                'message': 'News engine packages are missing. Install them with python -m pip install -r requirements.txt, then restart NEX.'})
         elif path == '/api/chart':
             from tabs.chart.chart_data import candles
             from tabs.chart.indicators import ema, sma
@@ -99,9 +115,12 @@ class Handler(BaseHTTPRequestHandler):
                                 'source': 'NSE daily Bhavcopy', 'delayed': True})
             except ValueError as error:
                 self.send(400, {'error': str(error)})
+        elif path == '/api/opportunities/settings':
+            from tabs.opportunities.opportunities import opportunity_settings
+            self.send(200, opportunity_settings())
         elif path == '/api/opportunities':
             from tabs.opportunities.opportunities import (
-                DEFAULT_MARKET_CAP, analysis_date, market_cap_threshold, session_count, screen, sync_history,
+                DEFAULT_MARKET_CAP, SETTINGS, analysis_date, analyze, market_cap_threshold, session_count,
             )
             streaming = False
             connected = True
@@ -121,8 +140,8 @@ class Handler(BaseHTTPRequestHandler):
 
             try:
                 params = parse_qs(urlsplit(self.path).query, keep_blank_values=True)
-                cutoff = analysis_date(params.get('date', [None])[0])
-                sessions = session_count(params.get('days', ['21'])[0])
+                cutoff = analysis_date(params.get('date', [SETTINGS['default_date'] or None])[0])
+                sessions = session_count(params['days'][0]) if 'days' in params else session_count()
                 min_market_cap = market_cap_threshold(params.get('minMarketCap', [DEFAULT_MARKET_CAP])[0])
                 if params.get('progress') == ['1']:
                     self.send_response(200)
@@ -134,12 +153,10 @@ class Handler(BaseHTTPRequestHandler):
                     self.close_connection = True
                     streaming = True
                     emit({'type': 'progress', 'phase': 'checking', 'message': 'Checking saved files…'})
-                warning = None if params.get('local') == ['1'] else sync_history(cutoff, sessions, on_progress=report)
-                report('analyzing', 'Analyzing files.')
-                result = screen(cutoff=cutoff, sessions=sessions, min_market_cap=min_market_cap)
+                result = analyze(cutoff, sessions, min_market_cap, local=params.get('local') == ['1'],
+                                 on_progress=report)
                 result['minMarketCap'] = min_market_cap
                 result['requestedDate'] = cutoff.isoformat()
-                result['warning'] = ' '.join(filter(None, (warning, result['warning']))) or None
                 if streaming:
                     emit({'type': 'result', 'data': result})
                 else:
@@ -180,6 +197,11 @@ class Handler(BaseHTTPRequestHandler):
         elif path == '/api/gainers':
             try:
                 self.send(200, market.gainers())
+            except ValueError as error:
+                self.send(502, {'error': str(error)})
+        elif path == '/api/52-week-highs':
+            try:
+                self.send(200, market.highs())
             except ValueError as error:
                 self.send(502, {'error': str(error)})
         elif path == '/':
@@ -233,10 +255,9 @@ if __name__ == '__main__':
     parser.add_argument('--port', type=int, default=8765)
     parser.add_argument('--host', default='127.0.0.1', help='Bind address (default: 127.0.0.1)')
     args = parser.parse_args()
-    from tabs.opportunities.opportunities import SYNC_LOCK, prune_csv_cache, prune_sqlite_history
-    with SYNC_LOCK:
-        prune_csv_cache()
-        prune_sqlite_history()
+    from tabs.opportunities.opportunities import prune_csv_cache, prune_sqlite_history
+    prune_csv_cache()
+    prune_sqlite_history()
     try:
         server = LocalServer((args.host, args.port), Handler)
     except OSError as error:

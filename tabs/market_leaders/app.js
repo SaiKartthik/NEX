@@ -1,6 +1,7 @@
 'use strict';
 const $ = id => document.getElementById(id);
-let snapshot = null, imported = null, view = 'gainers', visible = [];
+let gainersPending = false;
+let snapshot = null, highsSnapshot = null, highsPending = false, highsError = '', view = 'gainers', visible = [];
 const fmt = new Intl.NumberFormat('en-IN', {maximumFractionDigits: 2, minimumFractionDigits: 2});
 const money = n => n == null ? '—' : '₹' + fmt.format(n);
 const pct = n => n == null ? '—' : (n >= 0 ? '+' : '') + fmt.format(n) + '%';
@@ -8,19 +9,19 @@ function amount(value) { const m = String(value).replaceAll(',', '').trim().matc
 function message(text, error = false) { $('notice').textContent = formatDateText(text); $('notice').classList.toggle('error', error); }
 function render() {
   const high = view === 'highs';
-  const group = high ? imported : snapshot?.groups[$('group').value];
+  const group = high ? highsSnapshot : snapshot?.groups[$('group').value];
   const rows = group?.rows || [];
-  $('high-import').hidden = !high;
-  $('group-label').hidden = high; $('turnover-label').hidden = high; $('refresh').hidden = high;
+  $('group-label').hidden = high; $('turnover-label').hidden = high; $('refresh').disabled = high ? highsPending : gainersPending;
   $('table-title').textContent = high ? 'Securities reaching a 52-week high' : 'Latest-session gainers';
-  $('scope').textContent = high ? 'Imported NSE list · ordered by daily gain where available.' : 'Ranked by price gain versus previous close.';
-  $('high-label').textContent = high ? 'New 52-week high' : 'Session high';
-  $('footnote').textContent = high ? 'Imported from your selected CSV. The trading date is supplied by you; this is not a live feed. Reaching a 52-week high does not imply a positive daily return.' : 'NSE’s published list contains up to 20 gainers per category. Filters apply to that list, not the entire exchange. Daily price gains are not investment ratings.';
+  $('scope').textContent = high ? 'Most recent highs recorded in the NSE CSV.' : 'Ranked by price gain versus previous close.';
+  $('high-label').textContent = high ? 'Adjusted 52-week high' : 'Session high';
+  $('footnote').textContent = high ? 'NSE adjusts highs for corporate actions. Closing price, daily change, volume and traded value come from the saved daily report for the same date, when available.' : 'NSE’s published list contains up to 20 gainers per category. Filters apply to that list, not the entire exchange. Daily price gains are not investment ratings.';
   $('leader').textContent = rows[0]?.symbol || '—'; $('leader-gain').textContent = rows.length ? pct(rows[0].gain) + ' daily change' : 'No snapshot loaded';
   $('count').textContent = group ? rows.length : '—'; $('asof').textContent = formatDateText(group?.asOf) || 'Not supplied by source';
-  $('retrieved').textContent = high ? 'CSV trading date · provided on import' : 'Exchange timestamp · IST';
-  $('source').href = high ? 'https://www.nseindia.in/market-data/52-week-high-equity-market' : snapshot?.source || 'https://www.nseindia.com/market-data/top-gainers-loosers';
-  dataStatus('notice',$('source').href,high?imported?.fetchedAt:snapshot?.fetchedAt,high?(imported?'Imported CSV; trading date '+imported.asOf:'Awaiting CSV import'):(snapshot?.warning||'Exchange session: '+(group?.asOf||'not supplied')),high?Boolean(imported):Boolean(snapshot?.warning||snapshot?.fetchedAt&&ageStale(snapshot.fetchedAt)));
+  $('retrieved').textContent = high ? 'Latest high date in the NSE report' : 'Exchange timestamp · IST';
+  $('source').href = high ? highsSnapshot?.source || 'https://www.nseindia.in/market-data/52-week-high-equity-market' : snapshot?.source || 'https://www.nseindia.com/market-data/top-gainers-loosers';
+  $('source').textContent = high ? (highsSnapshot ? 'Download NSE report CSV' : 'NSE 52-week highs') : 'NSE Top Gainers & Losers';
+  dataStatus('notice',$('source').href,high?highsSnapshot?.fetchedAt:snapshot?.fetchedAt,high?(highsSnapshot?.warning || (highsSnapshot ? 'NSE report date '+highsSnapshot.reportDate : 'Awaiting NSE report')):(snapshot?.warning||'Exchange session: '+(group?.asOf||'not supplied')),high?Boolean(highsSnapshot?.warning):Boolean(snapshot?.warning||snapshot?.fetchedAt&&ageStale(snapshot.fetchedAt)));
   const query = $('search').value.trim().toUpperCase(); const minimum = high ? 0 : Number($('turnover').value);
   visible = rows.map((row, i) => ({...row, rank:i+1})).filter(row => row.symbol.toUpperCase().includes(query) && (!minimum || (amount(row.turnover) ?? -1) >= minimum));
   $('rows').replaceChildren();
@@ -34,17 +35,52 @@ function render() {
       tr.append(td);
     }); $('rows').append(tr);
   }
-  $('empty').hidden=visible.length>0; $('empty').textContent=group ? 'No securities match your filters.' : high ? 'Import an NSE CSV to explore 52-week highs.' : 'No data available. Refresh to try again.';
+  $('empty').hidden=visible.length>0; $('empty').textContent=group ? (high && !rows.length ? 'The NSE report contains no dated equity highs.' : 'No securities match your filters.') : high ? 'No NSE report loaded.' : 'No data available. Refresh to try again.';
   $('results').textContent=`${visible.length} shown · ${rows.length} in source list`; $('export').disabled=!visible.length;
-  if(high) message(imported ? 'Imported CSV · trading date '+ imported.asOf +'. No automatic updates.' : 'Choose the NSE CSV and its trading date to load this view.');
+  if (high) {
+    message(highsPending ? 'Fetching the latest available NSE CSV…' :
+      highsError || highsSnapshot?.warning || (highsSnapshot ? 'NSE daily report · ' + highsSnapshot.reportDate : 'Ready to fetch the NSE report.'));
+  }
   else if(snapshot){message(snapshot.warning || `Latest available session: ${group?.asOf || 'timestamp unavailable'} IST. ${snapshot.cached ? 'Saved snapshot; feed requests are limited to once per minute.' : 'Retrieved from NSE.'}`, Boolean(snapshot.warning));}
 }
-async function load(){ $('refresh').disabled=true; message('Fetching the latest available NSE snapshot…');try{const response=await fetch('/api/gainers'); const data=await response.json();if(!response.ok)throw Error(data.error);snapshot=data;render();}catch(error){render();message(error.message+(snapshot?' Previously loaded data remains visible.':''),true);}finally{$('refresh').disabled=false;}}
-document.querySelectorAll('[data-view]').forEach(button=>button.addEventListener('click',()=>{view=button.dataset.view; document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('active',b===button));render();}));
+async function load() {
+  gainersPending = true;
+  $('refresh').disabled = true;
+  message('Fetching the latest available NSE snapshot…');
+  try {
+    const response = await fetch('/api/gainers');
+    const data = await response.json();
+    if (!response.ok) throw Error(data.error);
+    snapshot = data;
+    render();
+  } catch (error) {
+    if (view === 'gainers') message(error.message + (snapshot ? ' Previously loaded data remains visible.' : ''), true);
+  } finally {
+    gainersPending = false;
+    $('refresh').disabled = view === 'highs' && highsPending;
+  }
+}
+document.querySelectorAll('[data-view]').forEach(button=>button.addEventListener('click',()=>{view=button.dataset.view; document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('active',b===button));render();if(view==='highs' && !highsSnapshot)loadHighs();}));
 ['search','group','turnover'].forEach(id=>$(id).addEventListener(id==='search'?'input':'change',render));
-$('refresh').addEventListener('click',load);
-$('import').addEventListener('click',async()=>{const file=$('file').files[0],date=parseDisplayDate($('trade-date').value);if(!file||!date)return message('Choose a CSV and enter a valid trading date in DD-MM-YYYY format.',true);if(file.size>1500000)return message('Choose a CSV smaller than 1.5 MB.',true);$('import').disabled=true;try{const response=await fetch('/api/import-highs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({csv:await file.text(),date})});const data=await response.json();if(!response.ok)throw Error(data.error);imported=data;render();}catch(e){message(e.message,true);}finally{$('import').disabled=false;}});
-$('export').addEventListener('click',()=>{const quote=v=>'"'+String(v??'').replace(/^[=+@\t\r]/,"'$&").replaceAll('"','""')+'"';const asof=view==='highs'?imported.asOf:snapshot.groups[$('group').value].asOf;const records=[['Rank','Symbol','Series','Last price INR','Day gain percent','High INR','Volume','Traded value','Source timestamp IST'],...visible.map(r=>[r.rank,r.symbol,r.series,r.price,r.gain,r.high,r.volume,r.turnover,formatDateText(asof)])];const url=URL.createObjectURL(new Blob(['\ufeff'+records.map(r=>r.map(quote).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download=`nse-${view}.csv`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});
+async function loadHighs() {
+  if (highsPending) return;
+  highsPending = true;
+  highsError = '';
+  render();
+  try {
+    const response = await fetch('/api/52-week-highs');
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error);
+    highsSnapshot = data;
+  } catch {
+    highsError = 'The NSE report is temporarily unavailable. Select Refresh to try again.';
+  } finally {
+    highsPending = false;
+    render();
+  }
+}
+$('refresh').addEventListener('click', () => view === 'highs' ? loadHighs() : load());
+$('export').addEventListener('click',()=>{const quote=v=>'"'+String(v??'').replace(/^[=+@\t\r]/,"'$&").replaceAll('"','""')+'"';const asof=view==='highs'?highsSnapshot.asOf:snapshot.groups[$('group').value].asOf;const records=[['Rank','Symbol','Series','Last price INR','Day gain percent','High INR','Volume','Traded value','Source timestamp IST'],...visible.map(r=>[r.rank,r.symbol,r.series,r.price,r.gain,r.high,r.volume,r.turnover,formatDateText(asof)])];const url=URL.createObjectURL(new Blob(['\ufeff'+records.map(r=>r.map(quote).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download=`nse-${view}.csv`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});
 load();
 
 $('stock-search-form').addEventListener('submit', async event => {
