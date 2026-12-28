@@ -1,4 +1,5 @@
 'use strict';
+// Load the chart library and display saved NSE candles and technical indicators.
 
 let chartInstance;
 let candleSeries;

@@ -1,4 +1,5 @@
-const CACHE = 'nex-shell-v43';
+// Cache the app shell for offline use. Market data stays on the API path.
+const CACHE = 'nex-shell-v47';
 const SHELL = [
   '/', '/common.js', '/style.css', '/pwa.js', '/icon.png', '/manifest.webmanifest',
   '/app.js', '/market.css', '/ipo.js', '/ipo.css', '/research.js', '/research.css',

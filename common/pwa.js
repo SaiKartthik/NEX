@@ -1,4 +1,5 @@
 'use strict';
+// Register offline support and expose the browser install prompt.
 let installPrompt;
 const installButton = document.getElementById('install-app');
 if ('serviceWorker' in navigator) {

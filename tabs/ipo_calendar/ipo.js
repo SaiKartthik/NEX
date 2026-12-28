@@ -1,4 +1,5 @@
 'use strict';
+// Display current and upcoming NSE issues and handle optional CSV imports.
 let ipoSnapshot = null, ipoTab = 'current', ipoLoading = false;
 const ipoEl = id => document.getElementById(id);
 function ipoNotice(text, error=false) { ipoEl('ipo-notice').textContent=formatDateText(text);ipoEl('ipo-notice').classList.toggle('error',error); }

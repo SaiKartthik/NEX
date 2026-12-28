@@ -1,4 +1,4 @@
-# NEX Opportunities settings. Restart NEX after editing this file.
+# NEX settings. Restart NEX after editing this file.
 [opportunities]
 # Default ending date in YYYY-MM-DD. Leave blank to use today's date in India.
 default_date = ""
@@ -34,3 +34,19 @@ csv_files = 400
 # When the limit is exceeded, the least recently imported session is removed.
 sqlite_days = 30
 sqlite_sessions = 365
+
+[deep_research]
+# Trailing calendar days for daily movement and the frequency chart (1–365).
+lookback_days = 365
+
+# Number of calendar months in Monthly Returns, including the current month (1–12).
+# Each month card also includes any saved daily movements in the lookback window.
+monthly_return_months = 12
+
+# Initial number of daily percentage intervals (2–50). No interval crosses 0%.
+default_daily_change_intervals = 5
+
+# Earlier calendar days to check for a baseline close for the first daily movement (1–31).
+baseline_padding_days = 14
+
+# Downloads share the Opportunities time budget, progress timeout, and retention settings.

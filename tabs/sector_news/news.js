@@ -1,3 +1,4 @@
+// Request sector news analysis and render the timeline, summaries, and market comparison.
 (() => {
   const el = id => document.getElementById('news-' + id);
   const make = (tag, value, className) => {

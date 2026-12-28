@@ -6,7 +6,6 @@ import re
 import sqlite3
 import threading
 import time
-import tomllib
 import zipfile
 from collections import Counter
 from contextlib import closing, nullcontext
@@ -18,6 +17,7 @@ from tempfile import NamedTemporaryFile, TemporaryDirectory
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
+from common.config import CONFIG
 from common.paths import DATA, ROOT
 
 DB = DATA / 'market-history.sqlite3'
@@ -25,8 +25,7 @@ CSV_DIR = ROOT / 'Database'
 SOURCE = 'https://www.nseindia.com/all-reports'
 ARCHIVE = 'https://nsearchives.nseindia.com/content/cm/'
 IST = timezone(timedelta(hours=5, minutes=30))
-with (ROOT / 'config.toml').open('rb') as config_file:
-    SETTINGS = tomllib.load(config_file)['opportunities']
+SETTINGS = CONFIG['opportunities']
 RETENTION = SETTINGS['retention']
 SESSIONS = SETTINGS['default_trading_days']
 MAX_ANALYSIS_SESSIONS = SETTINGS['max_trading_days']
@@ -36,6 +35,8 @@ MAX_SQLITE_SESSIONS = RETENTION['sqlite_sessions']
 DEFAULT_MARKET_CAP = SETTINGS['default_market_cap_crore']
 CSV_NAME = re.compile(r'BhavCopy_NSE_CM_0_0_0_\d{8}_F_0000\.csv\Z')
 DOWNLOAD_LOCK = threading.Lock()
+# Remember missing archives briefly so holidays do not trigger repeated downloads.
+MISSING_ARCHIVES = {}
 SCHEMA = '''CREATE TABLE IF NOT EXISTS prices (
     date TEXT NOT NULL, symbol TEXT NOT NULL, series TEXT NOT NULL,
     close REAL NOT NULL, volume REAL, turnover REAL, imported_at TEXT NOT NULL,
@@ -252,6 +253,13 @@ def fetch_and_index_day(day, db, destination, deadline, on_progress, available, 
             on_progress('waiting', f'Waiting to check NSE for the {day} report.', available, sessions)
     try:
         # A concurrent request may have saved this report while we waited.
+        if db.is_file():
+            with closing(sqlite3.connect(db)) as connection:
+                if connection.execute('SELECT 1 FROM prices WHERE date = ? LIMIT 1',
+                                      (day.isoformat(),)).fetchone():
+                    return True, False
+        if MISSING_ARCHIVES.get(day, 0) > time.monotonic() and not destination.is_file():
+            return False, False
         downloaded = False
 
         def report_download():
@@ -262,6 +270,11 @@ def fetch_and_index_day(day, db, destination, deadline, on_progress, available, 
 
         text = download_day(day, allow_network=time.monotonic() < deadline, on_download=report_download)
         if text is None:
+            if downloaded:
+                ttl = 900 if day >= datetime.now(IST).date() - timedelta(days=1) else 86400
+                MISSING_ARCHIVES[day] = time.monotonic() + ttl
+                if len(MISSING_ARCHIVES) > 512:
+                    del MISSING_ARCHIVES[next(iter(MISSING_ARCHIVES))]
             return False, False
         import_csv(text, day.isoformat(), replace=False, db=db)
         if not destination.is_file():
@@ -281,9 +294,12 @@ def fetch_and_index_day(day, db, destination, deadline, on_progress, available, 
         DOWNLOAD_LOCK.release()
 
 
-def sync_history(cutoff, sessions, *, on_progress=None, db=None, allow_network=True):
-    """Index saved reports without taking the lock used for NSE downloads."""
+def sync_history(cutoff, sessions, *, start=None, on_progress=None, db=None, allow_network=True):
+    """Reuse saved reports and fill gaps by session count or a fixed calendar range."""
     db = DB if db is None else db
+    span = (cutoff - start).days + 1 if start is not None else min(sessions * 2 + 30, cutoff.toordinal())
+    if start is not None:
+        sessions = sum((cutoff - timedelta(days=offset)).weekday() < 5 for offset in range(span))
     if on_progress:
         on_progress('checking', 'Preparing saved NSE history.', 0, sessions)
     existing = set()
@@ -297,7 +313,7 @@ def sync_history(cutoff, sessions, *, on_progress=None, db=None, allow_network=T
     warning = None
     rate_limited = False
     reached_budget = False
-    for offset in range(min(sessions * 2 + 30, cutoff.toordinal())):
+    for offset in range(span):
         day = cutoff - timedelta(days=offset)
         key = day.isoformat()
         ready = key in existing
@@ -322,13 +338,14 @@ def sync_history(cutoff, sessions, *, on_progress=None, db=None, allow_network=T
         if not ready:
             continue
         available += 1
-        if on_progress:
+        if on_progress and (start is None or downloaded or available % 20 == 0):
             action = 'Downloaded' if downloaded else 'Using saved report'
-            on_progress('saved', f'{action} for {key}. {available} of {sessions} reports ready.', available, sessions)
-        if available == sessions:
+            target = f'{available} reports ready' if start is not None else f'{available} of {sessions} reports ready'
+            on_progress('saved', f'{action} for {key}. {target}.', available, sessions)
+        if start is None and available == sessions:
             break
     if available < sessions and reached_budget:
-        detail = 'The NSE download time limit was reached. Select Analyze again to continue with the saved reports.'
+        detail = 'The NSE download time limit was reached. Retry to continue with the saved reports.'
         warning = ' '.join(filter(None, (warning, detail)))
     return available, warning
 

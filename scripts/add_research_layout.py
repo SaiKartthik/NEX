@@ -1,3 +1,4 @@
+"""Add the Stock Research panel and assets to the dashboard layout."""
 from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]

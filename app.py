@@ -1,4 +1,4 @@
-"""Local NSE research dashboard HTTP server."""
+"""Assemble the NEX dashboard and route browser requests to each feature module."""
 import argparse
 import csv
 import importlib.util
@@ -68,9 +68,10 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         path = self.path.split('?')[0]
         if path == '/api/deep-research/slots':
+            from tabs.deep_research.research import display_settings
             from tabs.deep_research.slots import read_slots
             try:
-                self.send(200, {'slots': read_slots()})
+                self.send(200, {'slots': read_slots(), 'settings': display_settings()})
             except (OSError, ValueError):
                 self.send(503, {'error': 'Saved stock slots are temporarily unavailable.'})
         elif path == '/api/deep-research':
@@ -221,6 +222,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send(404, {'error': 'Not found'})
 
     def do_POST(self):
+        if self.path == '/api/deep-research/history':
+            return self.sync_deep_research_history()
         if self.path == '/api/deep-research/slots':
             return self.save_deep_research_slot()
         if self.path not in ('/api/import-highs', '/api/import-ipos'):
@@ -243,6 +246,29 @@ class Handler(BaseHTTPRequestHandler):
             self.send(400, {'error': str(error)})
         except (sqlite3.Error, OSError):
             self.send(500, {'error': 'Could not save the import. Check that the NEX data folder is writable and has free space.'})
+
+    def sync_deep_research_history(self):
+        """Stream archive progress separately from the fast, read-only stock summary."""
+        from tabs.deep_research.research import backfill_history
+        if self.headers.get_content_type() != 'application/json':
+            return self.send(415, {'error': 'Expected JSON.'})
+        self.send_response(200)
+        self.send_header('Content-Type', 'application/x-ndjson; charset=utf-8')
+        self.send_header('Cache-Control', 'no-store')
+        self.send_header('X-Content-Type-Options', 'nosniff')
+        self.send_header('Connection', 'close')
+        self.end_headers()
+        self.close_connection = True
+
+        def report(phase, message, *_):
+            self.stream_event({'type': 'progress', 'phase': phase, 'message': message})
+
+        try:
+            self.stream_event({'type': 'result', **backfill_history(report)})
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            return
+        except (sqlite3.Error, OSError):
+            self.stream_event({'type': 'error', 'message': 'Could not update NSE history. Try again shortly.'})
 
     def save_deep_research_slot(self):
         from tabs.deep_research.slots import update_slot

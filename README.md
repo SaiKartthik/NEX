@@ -56,7 +56,11 @@ The current server accepts `--port`; it binds to localhost. It does not accept `
 3. Fill up to five slots. Select a filled slot to make it the only stock shown in the detail view.
 4. Use **Refresh stock data** to reload its summary from saved SQLite history.
 
-The movement view counts advances, dips and unchanged closes against the previous saved NSE session. It also shows unclassified sessions, sessions with saved closes, sessions with positive reported volume, and a daily pictograph. The view covers the trailing 365 calendar days and can be partial when history is missing. The data comes from NSE daily reports saved by **Opportunities**; running Deep Research does not fetch missing reports. Prices are not adjusted for splits or dividends.
+Deep Research first shows the saved data for the selected stock. It checks for missing NSE daily reports over the trailing 365 calendar days and obtains the earlier reports needed for baseline closes. It uses the same CSV archive and SQLite history as **Opportunities**. **Refresh stock data** retries the update if some reports could not be downloaded. Coverage can be partial when archives are missing or the download budget or retention limits apply.
+
+The movement view counts advances, dips and unchanged closes against the previous saved NSE session. It shows coverage, a daily pictograph grouped by month, a distribution of daily percentage changes, and monthly returns. Prices use exchange closes without split or dividend adjustments.
+
+The `[deep_research]` section of `config.toml` controls the daily lookback (365 calendar days), the monthly return window (12 months), the initial number of daily percentage intervals (5), and the search window for a baseline close (14 days). Deep Research shares the Opportunities download budget, progress timeout, and retention settings. Restart NEX after editing the configuration.
 
 ## Opportunities and saved history
 

@@ -1,3 +1,4 @@
+// Manage the shared watchlist and render the selected stock's saved NSE history.
 (() => {
   const el = id => document.getElementById('deep-' + id);
   let slots = Array(5).fill(null);
@@ -7,8 +8,11 @@
   const summaries = new Map();
   let activeSlot = 0;
   let activeRequest;
+  let historyRequest;
+  let historyChecked = false;
   let searchId = 0;
-  let intervalCount = 10;
+  let intervalCount = 5;
+  let progressTimeoutSeconds = 65;
   const labels = {advances:'Advances', dips:'Dips', unchanged:'Unchanged', unclassified:'Unclassified'};
   function node(tag, text, className) {
     const item = document.createElement(tag);
@@ -49,7 +53,7 @@
     el('slot-status').textContent = slotMessage || slots.filter(Boolean).length + ' of 5 slots filled.';
     el('search-form').querySelector('button').disabled = !slotsReady || savingSlots;
     for (const add of el('matches').querySelectorAll('button')) add.disabled = !slotsReady || savingSlots;
-    el('analyze').disabled = !slots[activeSlot] || Boolean(activeRequest);
+    el('analyze').disabled = !slots[activeSlot] || Boolean(activeRequest || historyRequest);
     el('analyze').textContent = 'Refresh stock data';
   }
 
@@ -57,7 +61,14 @@
     try {
       const response = await fetch('/api/deep-research/slots', {signal: AbortSignal.timeout(10000)});
       if (!response.ok) throw Error();
-      ({slots} = await response.json());
+      const data = await response.json();
+      slots = data.slots;
+      if (data.settings) {
+        intervalCount = data.settings.defaultIntervals;
+        progressTimeoutSeconds = data.settings.progressTimeoutSeconds;
+        el('lookback').textContent = 'Counts cover the trailing ' + data.settings.lookbackDays +
+          ' calendar days through today and may be partial because of saved-history limits.';
+      }
       slotsReady = true;
       slotMessage = '';
       activeSlot = Math.max(0, slots.findIndex(Boolean));
@@ -105,11 +116,37 @@
   });
   const formatMonth = month => monthFormat.format(new Date(month + '-01T00:00:00Z'));
 
-  function dailyCalendar(timeline) {
-    const section = node('section', null, 'deep-daily-calendar');
-    section.append(node('h3', 'Daily movements by month'));
-    section.append(node('p', 'Each square represents a saved session. Hover or focus for its date, movement and close.'));
+  function monthlyReturns(returns, timeline) {
+    const section = node('section', null, 'deep-monthly');
+    section.append(node('h3', 'Monthly returns'));
+    const returnsByMonth = new Map(returns.map(row => [row.month, row]));
+    const scale = Math.max(1, ...returns.map(row => Math.abs(row.changePercent ?? 0)));
+
+    function styleReturn(element, summary) {
+      const change = summary.changePercent;
+      if (change === null) return;
+      element.dataset.direction = change > 0 ? 'advances' : change < 0 ? 'dips' : 'unchanged';
+      element.style.setProperty('--heat', (12 + 31 * Math.abs(change) / scale) + '%');
+      element.title = formatDateText(summary.startDate) + ' to ' + formatDateText(summary.endDate);
+    }
+
+    if (returns.length) {
+      const overview = node('ul', null, 'deep-month-overview');
+      overview.setAttribute('aria-label', 'Monthly return overview');
+      for (const summary of returns) {
+        const tile = node('li');
+        const name = formatMonth(summary.month) + (summary.monthToDate ? ' (MTD)' : '');
+        tile.append(node('span', name), node('strong', summary.changePercent === null
+          ? 'Unavailable' : formatPercent(summary.changePercent)));
+        styleReturn(tile, summary);
+        overview.append(tile);
+      }
+      section.append(overview, node('p', 'Returns compare the last saved close of each month with the previous month. MTD means month to date.'));
+    }
+    section.append(node('h4', 'Daily movements by month'),
+      node('p', 'Each square shows one saved session’s movement and close.'));
     const months = new Map();
+    for (const row of returns) months.set(row.month, []);
     for (const day of timeline) {
       const month = day.date.slice(0, 7);
       if (!months.has(month)) months.set(month, []);
@@ -117,9 +154,20 @@
     }
 
     const grid = node('div', null, 'deep-calendar-months');
-    for (const [month, sessions] of months) {
+    for (const month of [...months.keys()].sort()) {
+      const sessions = months.get(month);
       const name = formatMonth(month);
+      const summary = returnsByMonth.get(month);
       const group = node('section', null, 'deep-calendar-month');
+      const heading = node('div', null, 'deep-month-heading');
+      heading.append(node('h4', name + (summary?.monthToDate ? ' (MTD)' : '')));
+      if (summary) {
+        const change = summary.changePercent;
+        const badge = node('strong', change === null ? 'Unavailable' : formatPercent(change), 'deep-month-return');
+        styleReturn(badge, summary);
+        heading.append(badge);
+      }
+      group.append(heading);
       const counts = {advances: 0, dips: 0, unchanged: 0, unclassified: 0};
       const days = node('ul', null, 'deep-calendar');
       days.setAttribute('aria-label', 'Daily closing movements for ' + name);
@@ -134,32 +182,11 @@
       }
       const totals = Object.entries(counts).filter(([, count]) => count > 0)
         .map(([direction, count]) => labels[direction] + ' ' + count);
-      group.append(node('h4', name), node('p', totals.join(' · ')), days);
+      if (sessions.length) group.append(node('p', totals.join(' · ')), days);
+      else group.append(node('p', 'No saved sessions'));
       grid.append(group);
     }
     section.append(grid);
-    return section;
-  }
-
-  function monthlyHeatmap(months) {
-    const section = node('section', null, 'deep-monthly');
-    section.append(node('h3', 'Monthly returns'));
-    const heatmap = node('ul', null, 'deep-heatmap');
-    const scale = Math.max(1, ...months.map(month => Math.abs(month.changePercent ?? 0)));
-    for (const month of months) {
-      const cell = node('li');
-      const name = formatMonth(month.month);
-      const change = month.changePercent;
-      cell.append(node('span', name + (month.monthToDate ? ' (MTD)' : '')));
-      cell.append(node('strong', change === null ? 'Unavailable' : formatPercent(change)));
-      if (change !== null) {
-        cell.dataset.direction = change > 0 ? 'advances' : change < 0 ? 'dips' : 'unchanged';
-        cell.style.setProperty('--heat', (12 + 31 * Math.abs(change) / scale) + '%');
-        cell.title = formatDateText(month.startDate) + ' to ' + formatDateText(month.endDate);
-      }
-      heatmap.append(cell);
-    }
-    section.append(heatmap, node('p', 'Each month compares its last saved NSE session with the previous month’s last saved session. Returns need both closes. MTD means month to date.'));
     return section;
   }
 
@@ -267,7 +294,8 @@
         const card = node('section', null, 'stock-search-panel');
         card.append(node('h2', stock.symbol + ' · ' + slots[activeSlot].name));
         card.append(node('p', stock.sessions + ' sessions with saved closes · ' + stock.tradedSessions + ' sessions with positive reported volume.'));
-        card.append(node('p', stock.first ? formatDateText(stock.first) + ' to ' + formatDateText(stock.last) : 'No saved closes in this period. Analyze this period in Opportunities to save history.'));
+        card.append(node('p', stock.first ? formatDateText(stock.first) + ' to ' + formatDateText(stock.last)
+          : 'No saved closes for this stock in the selected period.'));
         const bars = node('div', null, 'deep-bars');
         let visibleBars = 0;
         for (const [direction, label] of Object.entries(labels)) {
@@ -285,14 +313,77 @@
         }
         if (!visibleBars) bars.append(node('p', 'No classified daily movements are available for this period.'));
         card.append(bars);
-        if (stock.timeline.length) card.append(dailyCalendar(stock.timeline));
         card.append(returnDistribution(stock.timeline));
-        if (stock.monthlyReturns) card.append(monthlyHeatmap(stock.monthlyReturns));
+        card.append(monthlyReturns(stock.monthlyReturns ?? [], stock.timeline));
         el('results').append(card);
 
     el('status').textContent = formatDateText(data.start) + ' to ' + formatDateText(data.end) +
       ' ? ' + data.savedSessions + ' NSE sessions saved ? Latest saved session ' +
       (formatDateText(data.latestSavedSession) || 'unavailable');
+  }
+
+  // One archive sync serves every slot. Navigation between stocks only cancels the summary read.
+  function syncHistory() {
+    if (historyRequest) return historyRequest;
+    historyChecked = true;
+    const status = el('history-status');
+    status.hidden = false;
+    status.classList.remove('stale');
+    status.textContent = 'Checking for missing NSE reports…';
+    const controller = new AbortController();
+    historyRequest = (async () => {
+      let timer;
+      const resetTimeout = () => {
+        clearTimeout(timer);
+        timer = setTimeout(() => controller.abort(), progressTimeoutSeconds * 1000);
+      };
+      try {
+        resetTimeout();
+        const response = await fetch('/api/deep-research/history', {
+          method: 'POST', headers: {'Content-Type': 'application/json'}, signal: controller.signal
+        });
+        if (!response.ok || !response.body) throw Error();
+        const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+        let buffer = '';
+        while (true) {
+          const {done, value} = await reader.read();
+          if (done) break;
+          resetTimeout();
+          buffer += value;
+          const lines = buffer.split('\n');
+          buffer = lines.pop();
+          for (const line of lines) {
+            if (!line) continue;
+            const event = JSON.parse(line);
+            if (event.type === 'progress') status.textContent = event.message;
+            if (event.type === 'error') throw Error(event.message);
+            if (event.type === 'result') {
+              status.classList.toggle('stale', Boolean(event.warning));
+              const coverage = Number.isInteger(event.reportsReady)
+                ? event.reportsReady + ' NSE reports ready, including any saved baseline reports.'
+                : 'Checked the available NSE reports for this period.';
+              status.textContent = [coverage, event.warning].filter(Boolean).join(' ');
+              summaries.clear();
+              return true;
+            }
+          }
+        }
+        throw Error();
+      } catch {
+        status.classList.add('stale');
+        status.textContent = 'Could not finish updating NSE history. Select Refresh stock data to retry.';
+        return false;
+      } finally {
+        controller.abort();
+        clearTimeout(timer);
+      }
+    })().then(updated => {
+      historyRequest = null;
+      if (updated && slots[activeSlot]) showStock(true);
+      else selection();
+    });
+    selection();
+    return historyRequest;
   }
 
   async function showStock(refresh = false) {
@@ -305,6 +396,7 @@
       selection();
       return;
     }
+    if (!historyChecked) syncHistory();
     if (!refresh && summaries.has(stock.symbol)) {
       render(summaries.get(stock.symbol));
       selection();
@@ -369,7 +461,14 @@
       if (id === searchId) el('search-status').textContent = 'Stock search is temporarily unavailable. Try again shortly.';
     }
   });
-  el('analyze').addEventListener('click', () => showStock(true));
+  el('analyze').addEventListener('click', syncHistory);
   selection();
-  loadSlots();
+  // Other tabs do not need to read slots or start an NSE download.
+  function openDeepResearch() {
+    if (location.hash.split('/')[0] !== '#deep-research') return;
+    window.removeEventListener('hashchange', openDeepResearch);
+    loadSlots();
+  }
+  window.addEventListener('hashchange', openDeepResearch);
+  openDeepResearch();
 })();

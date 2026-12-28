@@ -1,4 +1,5 @@
 'use strict';
+// Load and render company financials, peer comparisons, and source links.
 const rEl=id=>document.getElementById(id);
 const rNum=new Intl.NumberFormat('en-IN',{maximumFractionDigits:2});
 const rValue=n=>n==null?'Not available':rNum.format(n);

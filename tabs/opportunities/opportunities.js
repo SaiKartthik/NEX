@@ -1,4 +1,5 @@
 'use strict';
+// Stream historical analysis progress and manage the browser-local decision worksheet.
 const oEl = id => document.getElementById(id);
 const oMoney = n => '₹' + new Intl.NumberFormat('en-IN',{maximumFractionDigits:2}).format(n);
 let opportunitySettings;

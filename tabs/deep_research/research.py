@@ -5,7 +5,49 @@ import sqlite3
 from contextlib import closing
 from datetime import datetime, timedelta
 
+from common.config import CONFIG
 from tabs.opportunities import opportunities
+
+
+def research_setting(key, default, minimum, maximum):
+    """Accept older configs without a Deep Research section and validate custom values."""
+    value = CONFIG.get('deep_research', {}).get(key, default)
+    if type(value) is not int or not minimum <= value <= maximum:
+        raise ValueError(f'config.toml: deep_research.{key} must be an integer from {minimum} to {maximum}.')
+    return value
+
+
+def display_settings():
+    """Send the form defaults alongside the saved slots."""
+    return {
+        'lookbackDays': research_setting('lookback_days', 365, 1, 365),
+        'defaultIntervals': research_setting('default_daily_change_intervals', 5, 2, 50),
+        'progressTimeoutSeconds': opportunities.SETTINGS['progress_timeout_seconds'],
+    }
+
+
+def history_period():
+    """Return the daily window and month starts, including the monthly baseline."""
+    end = datetime.now(opportunities.IST).date()
+    start = end - timedelta(days=research_setting('lookback_days', 365, 1, 365) - 1)
+    month = end.replace(day=1)
+    month_starts = [month]
+    for _ in range(research_setting('monthly_return_months', 12, 1, 12)):
+        month = (month - timedelta(days=1)).replace(day=1)
+        month_starts.append(month)
+    return start, end, list(reversed(month_starts))
+
+
+def backfill_history(on_progress):
+    """Fill shared NSE history before the browser reloads its selected stock."""
+    start, end, months = history_period()
+    opportunities.prune_sqlite_history()
+    # Keep a prior close for the first daily comparison as well as the monthly baseline.
+    padding = research_setting('baseline_padding_days', 14, 1, 31)
+    first_report = min(months[0], start - timedelta(days=padding))
+    available, warning = opportunities.sync_history(end, None, start=first_report, on_progress=on_progress)
+    opportunities.prune_sqlite_history()
+    return {'warning': warning, 'reportsReady': available}
 
 
 def percent_change(close, previous_close):
@@ -32,14 +74,8 @@ def summarize(symbols):
         not re.fullmatch(r'[A-Z0-9][A-Z0-9&.\-]{0,29}', symbol) for symbol in symbols
     ):
         raise ValueError('Choose between one and five valid NSE symbols.')
-    end = datetime.now(opportunities.IST).date()
-    start = end - timedelta(days=364)
-    month = end.replace(day=1)
-    month_starts = [month]
-    for _ in range(12):
-        month = (month - timedelta(days=1)).replace(day=1)
-        month_starts.append(month)
-    months = [day.isoformat()[:7] for day in reversed(month_starts)]
+    start, end, month_starts = history_period()
+    months = [day.isoformat()[:7] for day in month_starts]
     dates, records = [], []
     if opportunities.DB.exists():
         with closing(sqlite3.connect(opportunities.DB.resolve().as_uri() + '?mode=ro', uri=True)) as db:
@@ -47,7 +83,7 @@ def summarize(symbols):
             db.execute('BEGIN')
             before = db.execute('SELECT MAX(date) FROM prices WHERE series=? AND date<?',
                                 ('EQ', start.isoformat())).fetchone()[0]
-            query_start = min(before or start.isoformat(), month_starts[-1].isoformat())
+            query_start = min(before or start.isoformat(), month_starts[0].isoformat())
             # Seek to the next session instead of scanning every equity in each session.
             dates = [row[0] for row in db.execute(
                 """WITH RECURSIVE sessions(date) AS (

@@ -1,4 +1,5 @@
 'use strict';
+// Render market leaders, 52-week highs, and NSE stock directory results.
 const $ = id => document.getElementById(id);
 let gainersPending = false;
 let snapshot = null, highsSnapshot = null, highsPending = false, highsError = '', view = 'gainers', visible = [];

@@ -1,4 +1,5 @@
 'use strict';
+// Shared dates, theme controls, and navigation for every tab.
 const themeButton = document.getElementById('theme-toggle');
 const themeMedia = window.matchMedia('(prefers-color-scheme: dark)');
 let savedTheme;
