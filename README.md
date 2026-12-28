@@ -56,7 +56,7 @@ The current server accepts `--port`; it binds to localhost. It does not accept `
 3. Fill up to five slots. Select a filled slot to make it the only stock shown in the detail view.
 4. Use **Refresh stock data** to reload its summary from saved SQLite history.
 
-Deep Research first shows the saved data for the selected stock. It checks for missing NSE daily reports over the trailing 365 calendar days and obtains the earlier reports needed for baseline closes. It uses the same CSV archive and SQLite history as **Opportunities**. **Refresh stock data** retries the update if some reports could not be downloaded. Coverage can be partial when archives are missing or the download budget or retention limits apply.
+Deep Research reads the saved data for the selected stock. **Refresh stock data** reloads the stock and the current history status. Coverage can be partial while the background worker fills missing reports.
 
 The movement view counts advances, dips and unchanged closes against the previous saved NSE session. It shows coverage, a daily pictograph grouped by month, a distribution of daily percentage changes, and monthly returns. Prices use exchange closes without split or dividend adjustments.
 
@@ -64,9 +64,11 @@ The `[deep_research]` section of `config.toml` controls the daily lookback (365 
 
 ## Opportunities and saved history
 
-Open **Opportunities**, enter an ending date in `DD-MM-YYYY`, set a trading-session count from 2 to 365, and select **Analyze**. The default is 21 sessions. NEX downloads missing daily NSE equity reports as needed, saves CSVs under `Database/`, and indexes imported equity data in SQLite under `data/`. Existing saved reports are reused. The screen can filter by market capitalization and ranks qualifying stocks and sectors by the configured rules.
+Open **Opportunities**, enter an ending date in `DD-MM-YYYY`, set a trading-session count from 2 to 365, and select **Analyze**. The default is 21 sessions. The screen can filter by market capitalization and ranks qualifying stocks and sectors by the configured rules. A partial result uses the saved sessions inside the requested period.
 
-Each analysis checks for the latest published daily NSE report on or before its selected ending date. If a report has yet to be published, NEX shows the preceding available session and its date. If NSE cannot be reached to confirm a required report, the analysis shows a retry message.
+One server thread checks for the latest 365 scheduled trading reports on startup and every five minutes by default. It reuses CSVs under `Database/`, downloads missing scheduled reports, and indexes them in SQLite under `data/`. It writes the daily file count to `runtime_vars.txt` alongside the separate `NSE_HISTORY_LAST_365_DAYS_COMPLETE` coverage flag. Both tabs read these values and show partial results while reports are missing. The latest saved session date stays visible.
+
+The worker interval and NSE calendar overrides are in `[history_worker]` in `config.toml`. Update `closed_dates` and `extra_trading_dates` from the applicable NSE Capital Market circulars when the schedule changes.
 
 The decision worksheet stores a thesis, holding period, price scenarios and risks in the current browser's local storage. It is a place to record assumptions, not a forecast or shared account database.
 

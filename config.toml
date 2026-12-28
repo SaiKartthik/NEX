@@ -50,3 +50,23 @@ default_daily_change_intervals = 5
 baseline_padding_days = 14
 
 # Downloads share the Opportunities time budget, progress timeout, and retention settings.
+
+[history_worker]
+# Seconds between checks of the shared NSE history.
+check_interval_seconds = 300
+
+# Keep one NSE CSV for each of the latest 365 scheduled trading sessions.
+# This target must fit within opportunities.retention.csv_files.
+trading_reports_target = 365
+
+# NSE Capital Market full closures. Update from the exchange circulars each year.
+# 2025: NSE/CMTR/65587. 2026: NSE/CMTR/71775 and NSE/CMTR/72260.
+closed_dates = [
+    2025-02-26, 2025-03-14, 2025-03-31, 2025-04-10, 2025-04-14, 2025-04-18,
+    2025-05-01, 2025-08-15, 2025-08-27, 2025-10-02, 2025-10-22, 2025-11-05, 2025-12-25,
+    2026-01-15, 2026-01-26, 2026-03-03, 2026-03-26, 2026-03-31, 2026-04-03,
+    2026-04-14, 2026-05-01, 2026-05-28, 2026-06-26, 2026-09-14, 2026-10-02,
+    2026-10-20, 2026-11-10, 2026-11-24, 2026-12-25,
+]
+# Additional sessions that fall on weekends, such as Muhurat Trading.
+extra_trading_dates = [2025-02-01, 2026-02-01, 2026-11-08]

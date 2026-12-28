@@ -101,6 +101,32 @@ const deckTitles = {
   'deep-research': 'Deep Research'
 };
 
+function renderHistoryStatus(box, status) {
+  box.hidden = false;
+  box.classList.toggle('stale', !status?.complete || status.filesComplete === false);
+  if (!status || status.checking) {
+    box.textContent = 'The 365-day history check is pending. Showing the saved data available.';
+  } else if (status.complete) {
+    box.textContent = 'NSE history is complete for the last 365 calendar days.';
+  } else {
+    const missingDates = status.missingDates.slice(-5).map(formatDateText).join(', ');
+    const more = status.missingDates.length > 5 ? ' and earlier dates' : '';
+    box.textContent = `NSE history is incomplete: ${status.availableSessions} of ${status.expectedSessions} trading sessions saved. Missing: ${missingDates}${more}. Results use saved data.`;
+  }
+  if (Number.isInteger(status?.filesTarget)) {
+    box.textContent += ` Daily NSE files saved: ${status.filesSaved} of ${status.filesTarget}.`;
+  }
+}
+
+async function loadHistoryStatus(box) {
+  try {
+    const response = await fetch('/api/history/status', {cache: 'no-store'});
+    renderHistoryStatus(box, response.ok ? await response.json() : null);
+  } catch {
+    renderHistoryStatus(box, null);
+  }
+}
+
 function showDeck() {
   const requested = location.hash.slice(1).split('/')[0];
   const deck = Object.hasOwn(deckTitles, requested) ? requested : 'market';

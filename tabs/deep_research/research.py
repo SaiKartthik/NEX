@@ -22,7 +22,6 @@ def display_settings():
     return {
         'lookbackDays': research_setting('lookback_days', 365, 1, 365),
         'defaultIntervals': research_setting('default_daily_change_intervals', 5, 2, 50),
-        'progressTimeoutSeconds': opportunities.SETTINGS['progress_timeout_seconds'],
     }
 
 
@@ -36,18 +35,6 @@ def history_period():
         month = (month - timedelta(days=1)).replace(day=1)
         month_starts.append(month)
     return start, end, list(reversed(month_starts))
-
-
-def backfill_history(on_progress):
-    """Fill shared NSE history before the browser reloads its selected stock."""
-    start, end, months = history_period()
-    opportunities.prune_sqlite_history(compact=False)
-    # Keep a prior close for the first daily comparison as well as the monthly baseline.
-    padding = research_setting('baseline_padding_days', 14, 1, 31)
-    first_report = min(months[0], start - timedelta(days=padding))
-    available, warning, _ = opportunities.sync_history(end, None, start=first_report, on_progress=on_progress)
-    opportunities.prune_sqlite_history(compact=False)
-    return {'warning': warning, 'reportsReady': available}
 
 
 def percent_change(close, previous_close):

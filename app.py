@@ -69,7 +69,10 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = self.path.split('?')[0]
-        if path == '/api/deep-research/slots':
+        if path == '/api/history/status':
+            from common.history_status import read_status
+            self.send(200, read_status())
+        elif path == '/api/deep-research/slots':
             from tabs.deep_research.research import display_settings
             from tabs.deep_research.slots import read_slots
             try:
@@ -77,10 +80,12 @@ class Handler(BaseHTTPRequestHandler):
             except (OSError, ValueError):
                 self.send(503, {'error': 'Saved stock slots are temporarily unavailable.'})
         elif path == '/api/deep-research':
+            from common.history_status import read_status
             from tabs.deep_research.research import summarize
             try:
                 params = parse_qs(urlsplit(self.path).query)
-                self.send(200, summarize(params.get('symbol', [])))
+                status = read_status()
+                self.send(200, {**summarize(params.get('symbol', [])), 'historyStatus': status})
             except ValueError as error:
                 self.send(400, {'error': str(error)})
             except sqlite3.Error:
@@ -128,9 +133,9 @@ class Handler(BaseHTTPRequestHandler):
             from tabs.opportunities.opportunities import opportunity_settings
             self.send(200, opportunity_settings())
         elif path == '/api/opportunities':
+            from common.history_status import analysis_start, read_status
             from tabs.opportunities.opportunities import (
-                DEFAULT_MARKET_CAP, SETTINGS, HistoryUnavailable, analysis_date, analyze,
-                market_cap_threshold, session_count,
+                DEFAULT_MARKET_CAP, SETTINGS, analysis_date, screen, market_cap_threshold, session_count,
             )
             streaming = False
             connected = True
@@ -181,20 +186,17 @@ class Handler(BaseHTTPRequestHandler):
                     emit({'type': 'progress', 'phase': 'checking', 'message': 'Checking saved files…'})
                     heartbeat = threading.Thread(target=keep_stream_alive, daemon=True)
                     heartbeat.start()
-                result = analyze(cutoff, sessions, min_market_cap, local=params.get('local') == ['1'],
-                                 on_progress=report)
+                status = read_status()
+                report('coverage', 'Checking saved trading sessions for the selected period…')
+                result = screen(cutoff=cutoff, sessions=sessions, min_market_cap=min_market_cap,
+                                partial_since=analysis_start(cutoff, sessions), on_progress=report)
+                result['historyStatus'] = status
                 result['minMarketCap'] = min_market_cap
                 result['requestedDate'] = cutoff.isoformat()
                 if streaming:
                     emit({'type': 'result', 'data': result})
                 else:
                     self.send(200, result)
-            except HistoryUnavailable as error:
-                self.log_error('Could not verify current Opportunities history: %s', error.__cause__ or error)
-                if streaming:
-                    emit({'type': 'error', 'message': str(error)})
-                else:
-                    self.send(503, {'error': str(error)})
             except ValueError as error:
                 if streaming:
                     emit({'type': 'error', 'message': str(error)})
@@ -254,8 +256,6 @@ class Handler(BaseHTTPRequestHandler):
             self.send(404, {'error': 'Not found'})
 
     def do_POST(self):
-        if self.path == '/api/deep-research/history':
-            return self.sync_deep_research_history()
         if self.path == '/api/deep-research/slots':
             return self.save_deep_research_slot()
         if self.path not in ('/api/import-highs', '/api/import-ipos'):
@@ -278,29 +278,6 @@ class Handler(BaseHTTPRequestHandler):
             self.send(400, {'error': str(error)})
         except (sqlite3.Error, OSError):
             self.send(500, {'error': 'Could not save the import. Check that the NEX data folder is writable and has free space.'})
-
-    def sync_deep_research_history(self):
-        """Stream archive progress separately from the fast, read-only stock summary."""
-        from tabs.deep_research.research import backfill_history
-        if self.headers.get_content_type() != 'application/json':
-            return self.send(415, {'error': 'Expected JSON.'})
-        self.send_response(200)
-        self.send_header('Content-Type', 'application/x-ndjson; charset=utf-8')
-        self.send_header('Cache-Control', 'no-store')
-        self.send_header('X-Content-Type-Options', 'nosniff')
-        self.send_header('Connection', 'close')
-        self.end_headers()
-        self.close_connection = True
-
-        def report(phase, message, *_):
-            self.stream_event({'type': 'progress', 'phase': phase, 'message': message})
-
-        try:
-            self.stream_event({'type': 'result', **backfill_history(report)})
-        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
-            return
-        except (sqlite3.Error, OSError):
-            self.stream_event({'type': 'error', 'message': 'Could not update NSE history. Try again shortly.'})
 
     def save_deep_research_slot(self):
         from tabs.deep_research.slots import update_slot
@@ -351,10 +328,16 @@ if __name__ == '__main__':
     print(f'NEX is running at http://{display_host}:{args.port} (Ctrl+C to stop)', flush=True)
     if args.host in ('0.0.0.0', ''):
         print(f'Other devices can connect using this device’s local IP address on port {args.port}.', flush=True)
+    from common import history_status
+    history_stop = threading.Event()
     try:
         prune_json_cache()
+        history_status.initialize()
+        threading.Thread(target=history_status.run, args=(history_stop,), daemon=True,
+                         name='nse-history-worker').start()
         server.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
+        history_stop.set()
         server.server_close()

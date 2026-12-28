@@ -5,14 +5,10 @@
   let slotsReady = false;
   let savingSlots = false;
   let slotMessage = 'Loading saved stock slots…';
-  const summaries = new Map();
   let activeSlot = 0;
   let activeRequest;
-  let historyRequest;
-  let historyChecked = false;
   let searchId = 0;
   let intervalCount = 5;
-  let progressTimeoutSeconds = 65;
   const labels = {advances:'Advances', dips:'Dips', unchanged:'Unchanged', unclassified:'Unclassified'};
   function node(tag, text, className) {
     const item = document.createElement(tag);
@@ -53,7 +49,7 @@
     el('slot-status').textContent = slotMessage || slots.filter(Boolean).length + ' of 5 slots filled.';
     el('search-form').querySelector('button').disabled = !slotsReady || savingSlots;
     for (const add of el('matches').querySelectorAll('button')) add.disabled = !slotsReady || savingSlots;
-    el('analyze').disabled = !slots[activeSlot] || Boolean(activeRequest || historyRequest);
+    el('analyze').disabled = !slots[activeSlot] || Boolean(activeRequest);
     el('analyze').textContent = 'Refresh stock data';
   }
 
@@ -65,7 +61,6 @@
       slots = data.slots;
       if (data.settings) {
         intervalCount = data.settings.defaultIntervals;
-        progressTimeoutSeconds = data.settings.progressTimeoutSeconds;
         el('lookback').textContent = 'Counts cover the trailing ' + data.settings.lookbackDays +
           ' calendar days through today and may be partial because of saved-history limits.';
       }
@@ -94,9 +89,6 @@
       if (!response.ok && response.status !== 409) throw Error();
       const previousSymbol = slots[activeSlot]?.symbol;
       ({slots} = await response.json());
-      for (const symbol of summaries.keys()) {
-        if (!slots.some(item => item?.symbol === symbol)) summaries.delete(symbol);
-      }
       slotMessage = response.ok ? '' : 'The saved slots changed in another browser. Your view is up to date. Try again.';
       if (response.ok && stock) activeSlot = index;
       if (!slots[activeSlot]) activeSlot = Math.max(0, slots.findIndex(Boolean));
@@ -247,6 +239,29 @@
         }
       }
       const rows = [...losses, ...(flat.frequency ? [flat] : []), ...gains];
+      const histogram = node('figure', null, 'deep-histogram');
+      const layout = node('div', null, 'deep-hist-layout');
+      const plot = node('div', null, 'deep-hist-plot');
+      const yAxis = node('div', null, 'deep-hist-y-axis');
+      const xAxis = node('div', null, 'deep-hist-x-axis');
+      const detail = node('figcaption', 'Hover, tap or focus a bar to see its interval and frequency.');
+      detail.setAttribute('aria-live', 'polite');
+      layout.append(yAxis, plot, xAxis);
+      histogram.append(node('p', 'Trading sessions', 'deep-hist-label'), layout,
+        node('p', 'Daily percentage change', 'deep-hist-x-label'), detail);
+
+      const maxFrequency = Math.max(...rows.map(row => row.frequency));
+      const step = Math.max(1, Math.ceil(maxFrequency / 4));
+      const axisMaximum = step * 4;
+      const extent = Math.max(Math.abs(minimum), Math.abs(maximum)) || 1;
+      const axisDigits = Math.min(12, Math.max(2, 1 - Math.floor(Math.log10(extent))));
+      const position = value => 50 + value / extent * 50;
+      for (let tick = 4; tick >= 0; tick--) {
+        yAxis.append(node('span', tick * step));
+      }
+      xAxis.append(node('span', formatPercent(-extent, axisDigits)),
+        node('span', '0%'), node('span', formatPercent(extent, axisDigits)));
+
       const table = node('table');
       const header = table.createTHead().insertRow();
       for (const title of ['Daily change', 'Frequency (days)']) {
@@ -255,28 +270,40 @@
         header.append(heading);
       }
       const body = table.createTBody();
-      const axisHeading = node('th');
-      axisHeading.scope = 'col';
-      const axis = node('div', null, 'deep-frequency-axis');
-      axis.append(node('span', 'Losses'), node('span', '0%'), node('span', 'Gains'));
-      axisHeading.append(axis);
-      header.append(axisHeading);
-      const maxFrequency = Math.max(...rows.map(row => row.frequency));
       for (const {lower, upper, direction, frequency, includesUpper, digits} of rows) {
-        const row = body.insertRow();
-        row.insertCell().textContent = direction === 'unchanged' ? '0%'
+        const interval = direction === 'unchanged' ? '0%'
           : (lower === 0 ? '(' : '[') + formatPercent(lower, digits) + ', ' +
             formatPercent(upper, digits) + (includesUpper ? ']' : ')');
+        const row = body.insertRow();
+        row.insertCell().textContent = interval;
         row.insertCell().textContent = frequency;
-        const meter = node('div', null, 'deep-track deep-diverging');
-        meter.setAttribute('aria-hidden', 'true');
-        const fill = node('div', null, 'deep-fill');
+        const bar = node('button', null, 'deep-hist-bin');
+        bar.type = 'button';
+        bar.dataset.direction = direction;
+        const share = (100 * frequency / days.length).toFixed(1);
+        const description = `${interval}: ${frequency} ${frequency === 1 ? 'session' : 'sessions'} (${share}%)`;
+        bar.setAttribute('aria-label', description);
+        bar.onfocus = bar.onpointerenter = bar.onclick = () => { detail.textContent = description; };
+        if (direction !== 'unchanged') {
+          bar.style.left = position(lower) + '%';
+          bar.style.width = (position(upper) - position(lower)) + '%';
+        }
+        const fill = node('span', null, 'deep-fill');
         fill.dataset.direction = direction;
-        if (direction !== 'unchanged') fill.style.width = (50 * frequency / maxFrequency) + '%';
-        meter.append(fill);
-        row.insertCell().append(meter);
+        fill.style.height = (100 * frequency / axisMaximum) + '%';
+        bar.append(fill);
+        plot.append(bar);
       }
-      distribution.replaceChildren(table, node('p', 'Bar length shows the number of days. Brackets include an endpoint. Parentheses exclude it. Unchanged days are counted at 0%.'));
+      const legend = node('ul', null, 'deep-hist-legend');
+      for (const [direction, label] of [['dips', 'Losses'], ['advances', 'Gains'], ['unchanged', 'Unchanged at 0%']]) {
+        if (direction === 'unchanged' && !flat.frequency) continue;
+        const item = node('li', label);
+        item.dataset.direction = direction;
+        legend.append(item);
+      }
+      const exact = node('details');
+      exact.append(node('summary', 'View exact intervals and counts'), table);
+      distribution.replaceChildren(histogram, legend, exact);
     }
 
     input.addEventListener('input', () => {
@@ -322,83 +349,13 @@
       (formatDateText(data.latestSavedSession) || 'unavailable');
   }
 
-  // One archive sync serves every slot. Navigation between stocks only cancels the summary read.
-  function syncHistory() {
-    if (historyRequest) return historyRequest;
-    historyChecked = true;
-    const status = el('history-status');
-    status.hidden = false;
-    status.classList.remove('stale');
-    status.textContent = 'Checking for missing NSE reports…';
-    const controller = new AbortController();
-    historyRequest = (async () => {
-      let timer;
-      const resetTimeout = () => {
-        clearTimeout(timer);
-        timer = setTimeout(() => controller.abort(), progressTimeoutSeconds * 1000);
-      };
-      try {
-        resetTimeout();
-        const response = await fetch('/api/deep-research/history', {
-          method: 'POST', headers: {'Content-Type': 'application/json'}, signal: controller.signal
-        });
-        if (!response.ok || !response.body) throw Error();
-        const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
-        let buffer = '';
-        while (true) {
-          const {done, value} = await reader.read();
-          if (done) break;
-          resetTimeout();
-          buffer += value;
-          const lines = buffer.split('\n');
-          buffer = lines.pop();
-          for (const line of lines) {
-            if (!line) continue;
-            const event = JSON.parse(line);
-            if (event.type === 'progress') status.textContent = event.message;
-            if (event.type === 'error') throw Error(event.message);
-            if (event.type === 'result') {
-              status.classList.toggle('stale', Boolean(event.warning));
-              const coverage = Number.isInteger(event.reportsReady)
-                ? event.reportsReady + ' NSE reports ready, including any saved baseline reports.'
-                : 'Checked the available NSE reports for this period.';
-              status.textContent = [coverage, event.warning].filter(Boolean).join(' ');
-              summaries.clear();
-              return true;
-            }
-          }
-        }
-        throw Error();
-      } catch {
-        status.classList.add('stale');
-        status.textContent = 'Could not finish updating NSE history. Select Refresh stock data to retry.';
-        return false;
-      } finally {
-        controller.abort();
-        clearTimeout(timer);
-      }
-    })().then(updated => {
-      historyRequest = null;
-      if (updated && slots[activeSlot]) showStock(true);
-      else selection();
-    });
-    selection();
-    return historyRequest;
-  }
-
-  async function showStock(refresh = false) {
+  async function showStock() {
     activeRequest?.abort();
     activeRequest = null;
     el('results').replaceChildren();
     const stock = slots[activeSlot];
     if (!stock) {
       el('status').textContent = 'Search for a stock to fill the selected slot.';
-      selection();
-      return;
-    }
-    if (!historyChecked) syncHistory();
-    if (!refresh && summaries.has(stock.symbol)) {
-      render(summaries.get(stock.symbol));
       selection();
       return;
     }
@@ -412,7 +369,7 @@
       const data = await response.json();
       if (activeRequest !== controller) return;
       if (!response.ok) throw Error(data.error);
-      summaries.set(stock.symbol, data);
+      renderHistoryStatus(el('history-status'), data.historyStatus);
       render(data);
     } catch {
       if (activeRequest !== controller) return;
@@ -461,13 +418,14 @@
       if (id === searchId) el('search-status').textContent = 'Stock search is temporarily unavailable. Try again shortly.';
     }
   });
-  el('analyze').addEventListener('click', syncHistory);
+  el('analyze').addEventListener('click', showStock);
   selection();
   // Other tabs do not need to read slots or start an NSE download.
   function openDeepResearch() {
     if (location.hash.split('/')[0] !== '#deep-research') return;
-    window.removeEventListener('hashchange', openDeepResearch);
-    loadSlots();
+    loadHistoryStatus(el('history-status'));
+    if (slotsReady) showStock();
+    else loadSlots();
   }
   window.addEventListener('hashchange', openDeepResearch);
   openDeepResearch();

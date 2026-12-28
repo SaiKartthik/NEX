@@ -2,6 +2,7 @@
 .venv/
 data/
 /Database/
+/runtime_vars.txt
 __pycache__/
 .env
 .env.*

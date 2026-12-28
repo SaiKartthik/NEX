@@ -106,6 +106,7 @@ async function readOpportunities(path) {
   }
 }
 function renderOpportunities(data) {
+    renderHistoryStatus(oEl('opportunities-history-status'), data.historyStatus);
     const stocks=data.rows;
     const topSectors=data.sectors.filter(sector=>sector.name!=='Unclassified').slice(0,opportunitySettings.topSectors);
     oEl('opportunities-history').textContent=`Analyzed date: ${formatDateText(data.requestedDate)} · Latest session used: ${formatDateText(data.asOf)||'unavailable'} · ${data.sessions} of ${data.requiredSessions} requested sessions · Showing ${stocks.length} of ${data.matches||0} matches`;
@@ -154,7 +155,7 @@ function renderOpportunities(data) {
     }
     oEl('opportunities-empty').hidden=stocks.length>0;
     oEl('opportunities-empty').textContent=data.sessions<data.requiredSessions?'More daily reports are needed. Check the download message above.':'No stocks meet the current screen.';
-    oNotice(data.warning||'Screen updated through the latest available NSE report.',Boolean(data.warning));
+    oNotice(data.warning||'Screen updated from saved NSE reports.',Boolean(data.warning));
     if(window.matchMedia('(prefers-reduced-motion: no-preference)').matches) {
       for(const id of ['opportunities-sectors','opportunities-rows']) {
         const section=oEl(id);
@@ -164,6 +165,13 @@ function renderOpportunities(data) {
       }
     }
 }
+function showOpportunitiesHistoryStatus() {
+  if (location.hash.split('/')[0] === '#opportunities') {
+    loadHistoryStatus(oEl('opportunities-history-status'));
+  }
+}
+window.addEventListener('hashchange', showOpportunitiesHistoryStatus);
+showOpportunitiesHistoryStatus();
 fetch('/api/opportunities/settings', {cache:'no-store'}).then(response=>{
   if (!response.ok) throw Error('Settings unavailable');
   return response.json();
