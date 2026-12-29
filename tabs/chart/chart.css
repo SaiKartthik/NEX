@@ -2,9 +2,36 @@
 .chart-controls { display: flex; align-items: end; gap: 10px; padding: 0 var(--panel-padding) 10px; flex-wrap: wrap; }
 .chart-panel > .chart-controls:first-child { padding-block-start: var(--panel-padding); }
 .chart-controls label { max-width: 220px; }
+.chart-studies label { flex-basis: 200px; }
+.chart-studies select { font-size: .875rem; }
+.chart-map-controls { display: flex; gap: 8px; align-items: center; }
+#chart-map { display: flex; align-items: center; gap: 9px; background: var(--surface); color: var(--text-secondary); border-color: var(--border); }
+#chart-map[aria-pressed=true] { color: var(--link); border-color: var(--ai-accent); background: var(--brand-soft); }
+#chart-map:hover { border-color: var(--link); }
+#chart-map span { width: 28px; padding: 3px; border-radius: 10px; background: var(--text-muted); }
+#chart-map span::before { content: ''; width: 10px; height: 10px; display: block; border-radius: 50%; background: var(--surface); }
+#chart-map[aria-pressed=true] span { background: var(--link); }
+#chart-map[aria-pressed=true] span::before { transform: translateX(12px); }
+#chart-map-status { color: var(--link); }
+#chart-readout { padding: 9px var(--panel-padding); background: var(--surface-soft); border-top: 1px solid var(--border); font-size: .78rem; font-variant-numeric: tabular-nums; }
+#chart-readout div { display: flex; flex-wrap: wrap; gap: 3px 14px; }
+#chart-readout div + div { margin-top: 4px; }
+#chart-readout span { white-space: nowrap; }
+#chart-readout b { color: var(--text-secondary); font-weight: 550; }
+#chart-readout .study-key::before { content: ''; display: inline-block; width: 13px; margin-right: 5px; border-top: 2px solid var(--key); vertical-align: middle; }
+#chart-readout .dashed::before { border-top-style: dashed; }
 .chart-legend { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 0; padding: 4px var(--panel-padding) 12px; list-style: none; font-size: .75rem; font-weight: 650; }
 #chart-canvas { width: 100%; height: clamp(325px, 56vh, 580px); border-block: 1px solid var(--border); }
+#chart-canvas.with-study { height: clamp(490px, 72vh, 760px); }
 @media (max-width: 760px) {
   #chart-canvas { height: clamp(220px, 52vh, 440px); }
+  #chart-canvas.with-study { height: clamp(400px, 65vh, 600px); }
   .chart-controls label { max-width: none; }
+  .chart-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .chart-controls select, .chart-controls button { padding-inline: 8px; }
+  .chart-map-controls { grid-column: 1 / -1; }
+  #chart-readout div { gap: 2px 10px; }
+}
+@media (max-width: 440px) {
+  .chart-studies label { grid-column: 1 / -1; }
 }

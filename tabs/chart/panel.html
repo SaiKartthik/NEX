@@ -2,13 +2,53 @@
   <header class="deck-toolbar"><div class="deck-heading"><h1>Price Chart</h1><button type="button" class="secondary info-trigger" aria-label="About Price Chart" popovertarget="chart-help">i</button></div></header>
 <div id="chart-help" class="info-popover" popover role="dialog" aria-labelledby="chart-help-title">
   <div class="info-popover-heading"><h2 id="chart-help-title">About Price Chart</h2><button type="button" class="secondary info-trigger" aria-label="Close information" popovertarget="chart-help" popovertargetaction="hide" autofocus>&times;</button></div>
-  <p>Enter an NSE symbol and choose a daily, weekly or monthly timeframe. You can add a moving average and reset the view.</p>
+  <p>Load an NSE symbol and move the crosshair to inspect a candle. All periods count saved bars in the selected timeframe. Weekly and monthly dates mark the first saved session of each period.</p>
+  <p><strong>Price overlay</strong> draws one study over the candles. EMA weights recent closes more heavily than SMA. Bollinger Bands span two standard deviations around the 20-bar SMA. Donchian shows the 20-bar high, midpoint and low. Supertrend follows a trailing band three times the 10-bar ATR from the midpoint.</p>
+  <p><strong>Lower panel</strong> uses the same time axis. RSI compares gains and losses with guides at 30 and 70. MACD compares the 12- and 26-bar EMAs with a 9-bar signal. Its histogram shows their difference. ADX measures trend strength, while +DI and −DI show direction. ATR measures typical price range including gaps, in rupees.</p>
+  <p>Saved NSE prices are unadjusted. Missing sessions, corporate actions and partial periods can affect readings. Reset view fits all available candles.</p>
 </div>
   <section class="table-panel chart-panel">
     <form id="chart-form" class="chart-controls"><label>NSE symbol<input id="chart-symbol" placeholder="e.g. TCS" required maxlength="30"></label><label>Timeframe<select id="chart-timeframe"><option value="day">Daily</option><option value="week">Weekly</option><option value="month">Monthly</option></select></label><button type="submit">Load chart</button><button type="button" id="chart-reset" class="secondary">Reset view</button></form>
-    <div class="chart-controls"><label>Moving average<select id="chart-indicator"><option value="">None</option><option>EMA9</option><option>EMA20</option><option>EMA50</option><option>EMA100</option><option>EMA200</option><option>SMA20</option><option>SMA50</option><option>SMA100</option><option>SMA200</option></select></label></div>
+    <div class="chart-controls chart-studies">
+      <label>Price overlay
+        <select id="chart-indicator">
+          <option value="">None</option>
+          <optgroup label="Trend and volatility">
+            <option value="supertrend">Supertrend (10, 3)</option>
+            <option value="bollinger">Bollinger Bands (20, 2)</option>
+            <option value="donchian">Donchian (20)</option>
+          </optgroup>
+          <optgroup label="Moving averages">
+            <option>EMA9</option><option>EMA20</option><option>EMA50</option><option>EMA100</option><option>EMA200</option>
+            <option>SMA20</option><option>SMA50</option><option>SMA100</option><option>SMA200</option>
+          </optgroup>
+        </select>
+      </label>
+      <label>Lower panel
+        <select id="chart-study">
+          <option value="">None</option>
+          <option value="rsi">RSI (14)</option>
+          <option value="macd">MACD (12, 26, 9)</option>
+          <option value="adx">ADX &amp; DI (14)</option>
+          <option value="atr">ATR (14)</option>
+        </select>
+      </label>
+      <div class="chart-map-controls">
+        <button id="chart-map" type="button" aria-pressed="true"><span aria-hidden="true"></span>NEX Breakout Map</button>
+        <button type="button" class="secondary info-trigger" aria-label="How the NEX Breakout Map works" popovertarget="chart-map-help">i</button>
+      </div>
+    </div>
+    <div id="chart-map-help" class="info-popover" popover role="dialog" aria-labelledby="chart-map-title">
+      <div class="info-popover-heading"><h2 id="chart-map-title">NEX Breakout Map</h2><button type="button" class="secondary info-trigger" aria-label="Close information" popovertarget="chart-map-help" popovertargetaction="hide" autofocus>&times;</button></div>
+      <p>Dashed lines mark the highest high and lowest low of the <strong>previous 20 bars</strong>. The current candle cannot move its own thresholds.</p>
+      <p><strong class="positive">↑ Breakout</strong> requires a close above the upper line and EMA20 above EMA50.</p>
+      <p><strong class="negative">↓ Breakdown</strong> requires a close below the lower line and EMA20 below EMA50.</p>
+      <p>Both need at least 1.5× the previous 20 bars’ average volume and 50 bars of price history. Only the first bar of each consecutive qualifying run gets an arrow. The latest week or month waits for the next period before receiving a marker.</p>
+      <p>These are historical observations. A move can reverse even when all three conditions agree. The thresholds are NEX research settings and have no established predictive accuracy.</p>
+    </div>
     <p id="chart-status" class="chart-status" role="status">Enter a symbol to view available daily reports.</p>
-    <ul class="chart-legend" aria-label="Chart legend"><li class="positive">↑ Up or flat session</li><li class="negative">↓ Down session</li></ul>
+    <ul class="chart-legend" aria-label="Chart legend"><li class="positive">↑ Up or flat session</li><li class="negative">↓ Down session</li><li id="chart-map-status" hidden></li></ul>
+    <div id="chart-readout" hidden></div>
     <div id="chart-canvas"></div>
     <p class="chart-status">Charts by <a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView</a> · Lightweight Charts™</p>
   </section>

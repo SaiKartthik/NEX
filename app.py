@@ -208,21 +208,14 @@ class Handler(BaseHTTPRequestHandler):
                                 'message': 'News engine packages are missing. Install them with python -m pip install -r requirements.txt, then restart NEX.'})
         elif path == '/api/chart':
             from tabs.chart.chart_data import candles
-            from tabs.chart.indicators import ema, sma
+            from tabs.chart.studies import chart_studies
             params = parse_qs(urlsplit(self.path).query)
             try:
                 symbol = params.get('symbol', [''])[0].strip().upper()
                 timeframe = params.get('timeframe', ['day'])[0]
                 rows = candles(symbol, timeframe)
-                closes = [row['close'] for row in rows]
-                indicators = {f'{kind}{period}': [
-                    {'time': row['time'], 'value': value}
-                    for row, value in zip(rows, calculate(closes, period)) if value is not None
-                ] for kind, calculate, periods in [('EMA', ema, (9, 20, 50, 100, 200)),
-                                                   ('SMA', sma, (20, 50, 100, 200))]
-                  for period in periods}
                 self.send(200, {'symbol': symbol, 'timeframe': timeframe,
-                                'candles': rows, 'indicators': indicators,
+                                'candles': rows, **chart_studies(rows, timeframe),
                                 'source': 'NSE daily Bhavcopy', 'delayed': True})
             except ValueError as error:
                 self.send(400, {'error': str(error)})
