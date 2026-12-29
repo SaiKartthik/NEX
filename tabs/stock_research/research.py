@@ -114,6 +114,7 @@ def parse_page(html, source, symbol):
                 values[key] = numeric(value)
         link = tr.select_one('td a')
         row = dict(name=cells[0], url=source_link(link.get('href')) if link else source,
+                   companyId=tr.get('data-row-company-id'),
                    isTarget=bool(company_id and tr.get('data-row-company-id') == company_id), **values)
         if row['isTarget']:
             target = row
@@ -154,7 +155,7 @@ def parse_page(html, source, symbol):
     score = analytics_score(metric('ROCE'), metric('ROE'), ranges.get('Compounded Sales Growth', {}).get('3 Years'),
                             ranges.get('Compounded Profit Growth', {}).get('3 Years'), debt_equity,
                             ' '.join(i['name'] for i in industry_links))
-    return dict(symbol=symbol, name=text(top.find('h1')), source=source, asOf=as_of, dayChange=change,
+    return dict(symbol=symbol, companyId=company_id, name=text(top.find('h1')), source=source, asOf=as_of, dayChange=change,
                 marketCap=metric('Market Cap'), metrics=metrics, ranges=ranges, peers=peers,
                 peerNote=peer_note, industries=industry_links, benchmark=benchmark,
                 peerComparison=comparison, score=score, calls=calls,
@@ -187,7 +188,7 @@ def research(symbol, refresh=False):
             cached, modified = read_json_cache(path)
         except (OSError, ValueError):
             pass
-        if cached and time.time() - modified < (60 if refresh else 600):
+        if cached and 'companyId' in cached and time.time() - modified < (60 if refresh else 600):
             return dict(cached, cached=True)
         source = f'{BASE}/company/{quote(symbol, safe="")}/consolidated/'
         try:

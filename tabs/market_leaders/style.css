@@ -1,5 +1,4 @@
 #empty { text-align: center; padding: 30px; }
-.market-toolbar { margin-block-end: 14px; }
 .market-momentum {
   margin: 14px 0;
   border-inline-start: 3px solid var(--nex-momentum);
@@ -35,10 +34,7 @@
 .market-table-title, .market-table-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .market-table-actions { align-items: end; }
 .market-table-actions label { flex: 0 1 auto; }
-.market-column-filters td { padding: 6px 8px; background: var(--surface-soft); }
-.market-column-filters input { min-width: 5.5rem; min-height: 34px; padding: 5px 7px; font-size: .8125rem; }
 .market-column-filters td:first-child input { min-width: 3.6rem; }
-.market-column-filters input[type="search"] { min-width: 7rem; }
 #market-deck #notice { margin: 0; padding: 0; border: 0; background: transparent; }
 .market-footer .info-text-trigger { margin-inline-start: auto; }
 #market-data-details p:empty, #index-quotes-status:empty { margin: 0; }
@@ -107,3 +103,9 @@
   text-decoration: none;
 }
 .market-result-actions a:hover { background: var(--brand-soft); text-decoration: underline; }
+#cap-panel { margin-top: 16px; }
+#cap-status { font-size: .8125rem; color: var(--text-secondary); margin: 6px 0 0; }
+#cap-table { min-width: 840px; }
+#cap-table :is(td, th) { text-align: right; }
+#cap-table :is(td, th):first-child { text-align: left; }
+#cap-panel .table-footer { align-items: center; }

@@ -1,6 +1,10 @@
 <section id="deep-research-deck" hidden>
-  <header><span>DEEP RESEARCH</span></header>
-  <section class="intro"><div><h1>Stock price movements</h1><p>Compare advances and dips for up to five NSE stocks using saved daily closes.</p></div></section>
+  <header class="deck-toolbar"><div class="deck-heading"><h1>Deep Research</h1><button type="button" class="secondary info-trigger" aria-label="About Deep Research" popovertarget="deep-help">i</button></div></header>
+<div id="deep-help" class="info-popover" popover role="dialog" aria-labelledby="deep-help-title">
+  <div class="info-popover-heading"><h2 id="deep-help-title">About Deep Research</h2><button type="button" class="secondary info-trigger" aria-label="Close information" popovertarget="deep-help" popovertargetaction="hide" autofocus>&times;</button></div>
+  <p>Compare advances and dips for up to five NSE stocks using saved daily closes.</p>
+  <p>A rise or dip compares the close with the previous saved NSE session. Unchanged closes are counted separately. Sessions with a missing comparison are labelled unclassified. <span id="deep-lookback">Counts may be partial because of saved-history limits.</span> Prices are unadjusted for splits and dividends.</p>
+</div>
   <section class="stock-search-panel">
     <h2>Your stock slots</h2>
     <p id="deep-slot-status" role="status" aria-live="polite">Loading saved stock slots…</p>
@@ -14,6 +18,29 @@
   </section>
   <p id="deep-status" class="data-status" role="status" aria-live="polite">Select up to five stocks to begin.</p>
   <p id="deep-history-status" class="data-status" role="status" aria-live="polite" hidden></p>
-  <p>A rise or dip compares the close with the previous saved NSE session. Unchanged closes are counted separately. Sessions with a missing comparison are labelled unclassified. <span id="deep-lookback">Counts may be partial because of saved-history limits.</span> Prices are unadjusted for splits and dividends.</p>
+  <section id="deep-valuation" class="stock-search-panel" aria-labelledby="deep-value-title" hidden>
+    <div class="deck-heading"><h2 id="deep-value-title">Peer valuation</h2>
+      <button class="secondary info-trigger" aria-label="About peer valuation" popovertarget="deep-value-help">i</button>
+    </div>
+    <div id="deep-value-help" class="info-popover" popover role="dialog" aria-labelledby="deep-value-method">
+      <div class="info-popover-heading"><h2 id="deep-value-method">Reading the P/E chart</h2><button class="secondary info-trigger" aria-label="Close information" popovertarget="deep-value-help" popovertargetaction="hide" autofocus>×</button></div>
+      <p>Price-to-earnings (P/E) shows how much investors pay per rupee of earnings. The valuation bands describe today’s peer snapshot. In the company bars, the vertical line marks the peer median.</p>
+      <p>Use the date slider to read price and P/E for the same session. Price uses the left axis and P/E uses the right. When comparing peers, price changes start at the first shared close and exclude dividends. The comparison uses the current peer list.</p>
+      <p>NEX uses the middle 50% of positive P/Es from at least four identifiable Screener peers, excluding the selected company. Below the 25th percentile suggests a relative discount. Above the 75th suggests a premium.</p>
+      <p>The percentage compares P/E with the median. It does not estimate price upside. Growth, debt, business risk and unusual earnings can justify a difference.</p>
+    </div>
+    <div id="deep-value-summary" role="status"></div>
+    <div id="deep-value-chart"></div>
+    <p id="deep-value-source"></p>
+    <div id="deep-curves">
+      <div class="deep-curve-controls">
+        <h3>Price &amp; earnings multiple</h3>
+        <label>Period<select id="deep-curve-period"><option value="1">1 month</option><option value="3">3 months</option><option value="6">6 months</option><option value="12" selected>1 year</option></select></label>
+        <button type="button" class="secondary" id="deep-compare">Compare peers</button>
+      </div>
+      <p id="deep-curve-status" role="status"></p>
+      <div id="deep-curve-content"></div>
+    </div>
+  </section>
   <div id="deep-results"></div>
 </section>

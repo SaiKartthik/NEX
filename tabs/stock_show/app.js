@@ -11,7 +11,8 @@
   let rules = defaults;
   let loaded = false;
   let scanRequest, detailRequest, backtestRequest;
-  let currentPage = 1;
+  let columnFilters = [];
+  let filterTimer;
   let latestScanDay;
   const marks = new Map();
 
@@ -35,7 +36,7 @@
     }
     return list;
   }
-  function table(headers, rows) {
+  function table(headers, rows, filterTypes) {
     const scroll = node('div', null, 'table-scroll');
     const data = node('table');
     const head = data.createTHead().insertRow();
@@ -54,6 +55,7 @@
       }
     }
     scroll.append(data);
+    addTableFilters(data, filterTypes);
     return scroll;
   }
   async function get(url, signal) {
@@ -81,11 +83,44 @@
     target.textContent = message;
     target.classList.toggle('stale', warning);
   }
-  async function scan(page = 1) {
+  function showCoverage(result) {
+    const trigger = el('coverage-trigger');
+    const summary = el('coverage');
+    if (!result) {
+      el('coverage-details')?.hidePopover();
+      if (trigger) trigger.hidden = true;
+      return;
+    }
+    const missing = result.missingDates?.length ?? 0;
+    const failed = result.failedReports?.length ?? 0;
+    const complete = Boolean(result.asOf && result.reportCount && Array.isArray(result.missingDates) && !missing && !failed);
+    const label = complete ? 'Report coverage complete' : 'Report coverage incomplete';
+    const sources = result.referenceSources?.join(', ') || 'none loaded';
+    status(summary, result.asOf
+      ? `First indexed report ${day(result.first)} · ${result.reportCount} daily reports · ${missing} expected report dates missing in the past year · Supplemental files: ${sources}.`
+        + (failed ? ` ${failed} reports could not be indexed.` : '')
+      : 'No daily NSE reports have been indexed.' + (failed ? ` ${failed} reports could not be indexed.` : ''), !complete);
+    if (!trigger) {
+      summary.hidden = false;
+      return;
+    }
+    trigger.dataset.coverage = complete ? 'complete' : 'incomplete';
+    trigger.setAttribute('aria-label', label + '. Open coverage details.');
+    trigger.title = label;
+    trigger.hidden = false;
+  }
+  const columnKeys = ['columnSymbol', 'columnCompany', 'columnPrice', 'minDayChange',
+    'columnVolume', 'columnScore', 'columnStrategy', 'columnReward'];
+  async function scan() {
+    clearTimeout(filterTimer);
     scanRequest?.abort();
     const request = scanRequest = new AbortController();
     const query = new URLSearchParams(new FormData(el('filter')));
-    query.set('page', page);
+    for (const {index, input} of columnFilters) {
+      if (input.value.trim()) query.set(columnKeys[index], input.value.trim());
+    }
+    showCoverage(null);
+    el('status').hidden = false;
     status(el('status'), 'Indexing saved NSE reports and ranking stocks. First scans can take a moment.');
     let waiting = true;
     async function progress() {
@@ -102,20 +137,19 @@
       const result = await poll(endpoint + '?' + query, request.signal);
       if (scanRequest !== request) return;
       loaded = true;
-      currentPage = result.page;
       rules = result.portfolioDefaults;
       latestScanDay = result.asOf;
       options(el('filter').elements.sector, result.sectors, 'All sectors');
       options(el('filter').elements.strategy, result.strategies, 'All strategies');
       options(el('backtest').elements.strategy, result.strategies, 'All strategies');
-      const missing = result.missingDates?.length ?? 0;
-      const sources = result.referenceSources?.join(', ') || 'none loaded';
-      el('coverage').hidden = false;
-      status(el('coverage'), `First indexed report ${day(result.first)} · ${result.reportCount} daily reports · ${missing} expected report dates missing in the past year · Supplemental files: ${sources}.` +
-        (result.failedReports.length ? ` ${result.failedReports.length} reports could not be indexed.` : ''), Boolean(missing || result.failedReports.length));
-      status(el('status'), result.asOf
+      showCoverage(result);
+      const scanSummary = result.asOf
         ? `NSE close ${day(result.asOf)} · ${units(result.scanned)} EQ stocks with trading volume scanned.`
-        : 'No daily NSE reports have been indexed. Check the background history worker.', !result.asOf);
+        : 'No daily NSE reports have been indexed. Check the background history worker.';
+      const summary = el('scan-summary');
+      if (summary) summary.textContent = scanSummary;
+      status(el('status'), scanSummary, !result.asOf);
+      el('status').hidden = Boolean(summary && result.asOf);
       const body = el('rows');
       body.replaceChildren();
       for (const stock of result.rows) {
@@ -129,14 +163,25 @@
           units(stock.volume) + ' / ' + num(stock.relativeVolume),
           `${stock.score.points}/100 · ${stock.score.coverage}% coverage`,
           stock.strategies.join(', ') || 'No setup', num(stock.riskReward)]) row.insertCell().textContent = value;
+        if (el('table')) {
+          row.setAttribute('role', 'row');
+          const headings = el('table').tHead.rows[0].cells;
+          for (const [index, cell] of Array.from(row.cells).entries()) {
+            cell.setAttribute('role', 'cell');
+            cell.dataset.label = headings[index].textContent;
+          }
+        }
       }
       el('results').hidden = false;
-      el('count').textContent = result.matches ? `Showing ${(currentPage - 1) * result.pageSize + 1}–${Math.min(currentPage * result.pageSize, result.matches)} of ${result.matches} matches` : 'No matching stocks.';
-      el('prev').disabled = currentPage <= 1;
-      el('next').disabled = currentPage * result.pageSize >= result.matches;
+      el('count').textContent = result.matches
+        ? `Showing ${result.rows.length} of ${result.matches} matching stocks`
+        : 'No matching stocks.';
       refreshMarks();
     } catch (error) {
-      if (error.name !== 'AbortError' && scanRequest === request) status(el('status'), error.message, true);
+      if (error.name !== 'AbortError' && scanRequest === request) {
+        el('status').hidden = false;
+        status(el('status'), error.message, true);
+      }
     } finally {
       waiting = false;
       clearInterval(timer);
@@ -390,12 +435,13 @@
         const mark = marks.get(item.symbol);
         return [item.symbol, units(item.quantity), cash(item.entry), cash(item.stop),
           cash(item.target1) + ' / ' + cash(item.target2), mark ? cash(mark.price) + ' · ' + day(mark.day) : 'Unavailable', form];
-      })));
+      }), ['text', 'min', 'min', 'min', 'text', 'min', 'none']));
     } else target.append(node('p', 'No open paper positions. Open a scored setup to record a confirmed fill.'));
     if (closed.length) {
       const details = node('details');
       details.append(node('summary', 'Paper trade journal'), table(['Symbol', 'Entry', 'Exit', 'Qty', 'Realised P&L'],
-        closed.slice(-50).reverse().map(item => [item.symbol, cash(item.entry), cash(item.exit), units(item.quantity), cash(pnl(item, item.exit))])));
+        closed.slice(-50).reverse().map(item => [item.symbol, cash(item.entry), cash(item.exit), units(item.quantity), cash(pnl(item, item.exit))]),
+        ['text', 'min', 'min', 'min', 'min']));
       target.append(details);
     }
   }
@@ -416,12 +462,14 @@
       ...Object.entries(data.byBand), ...Object.entries(data.byStrategy),
       ...Object.entries(data.byRegime), ...Object.entries(data.walkForward)];
     target.append(table(['Segment', 'Trades', 'Win rate', 'Average R', 'Drawdown'],
-      segments.map(([label, row]) => [label, units(row.trades), pct(row.winRate), num(row.averageR), pct(row.drawdown)])));
+      segments.map(([label, row]) => [label, units(row.trades), pct(row.winRate), num(row.averageR), pct(row.drawdown)]),
+      ['text', 'min', 'min', 'min', 'min']));
     if (Object.keys(data.skipped).length) target.append(node('p', 'Skipped: ' +
       Object.entries(data.skipped).map(([reason, count]) => `${reason} (${count})`).join(' · ')));
     if (data.trades.length) target.append(table(['Symbol', 'Signal', 'Entry', 'Exit', 'Strategy', 'Net return', 'R', 'Exit rule'],
       data.trades.map(row => [row.symbol, day(row.signalDate), day(row.entryDate) + ' · ' + cash(row.entry),
-        day(row.exitDate) + ' · ' + cash(row.exit), row.strategy, pct(row.return), num(row.r), row.reason])));
+        day(row.exitDate) + ' · ' + cash(row.exit), row.strategy, pct(row.return), num(row.r), row.reason]),
+      ['text', 'text', 'text', 'text', 'text', 'min', 'min', 'text']));
   }
   async function runBacktest(event) {
     event.preventDefault();
@@ -448,8 +496,18 @@
     }
   }
   el('filter').addEventListener('submit', event => { event.preventDefault(); scan(); });
-  el('prev').onclick = () => scan(currentPage - 1);
-  el('next').onclick = () => scan(currentPage + 1);
+  if (el('table')) {
+    const table = el('table');
+    addTableFilters(table, ['text', 'text', 'min', 'min', 'min', 'min', 'text', 'min'], inputs => {
+      columnFilters = inputs;
+      clearTimeout(filterTimer);
+      filterTimer = setTimeout(scan, 350);
+    });
+    const headings = table.tHead.rows[0].cells;
+    for (const [index, cell] of Array.from(table.tHead.rows[1].cells).entries()) {
+      cell.dataset.label = headings[index].textContent;
+    }
+  }
   el('backtest').addEventListener('submit', runBacktest);
   el('backtest').elements.scope.addEventListener('change', event => {
     const form = el('backtest').elements;

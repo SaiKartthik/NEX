@@ -13,6 +13,17 @@
 .deep-bar { display:grid; grid-template-columns:110px 1fr 50px; gap:12px; align-items:center; }
 .deep-track { background:var(--surface-soft); height:14px; border-radius:7px; overflow:hidden; }
 .deep-fill { height:100%; background:var(--primary); }
+#deep-value-summary { margin-top:12px; }
+#deep-value-summary > strong { color:var(--link); font-size:1.1rem; }
+#deep-value-source { font-size:.8rem; overflow-wrap:anywhere; }
+.deep-pe-bars .deep-bar { grid-template-columns:minmax(70px, 8rem) minmax(0, 1fr) max-content; font-size:.85rem; overflow-wrap:anywhere; }
+.deep-pe-bars .deep-bar:first-child { padding-bottom:12px; border-bottom:1px solid var(--border); }
+.deep-pe-bars .deep-track { position:relative; height:12px; }
+.deep-pe-bars .deep-track::after { content:""; position:absolute; inset:0 auto 0 var(--peer-median); width:2px; background:var(--text-primary); box-shadow:0 0 0 1px var(--surface); }
+.deep-pe-bars .deep-bar:not(:first-child) .deep-fill { background:var(--text-muted); }
+@media(max-width:600px) {
+  .deep-pe-bars .deep-bar { grid-template-columns:24% minmax(0,1fr) max-content; gap:7px; font-size:.75rem; }
+}
 .deep-fill[data-direction="advances"], .deep-day[data-direction="advances"] { background:var(--bullish); }
 .deep-fill[data-direction="dips"], .deep-day[data-direction="dips"] { background:var(--bearish); }
 .deep-fill[data-direction="unchanged"], .deep-day[data-direction="unchanged"] { background:var(--neutral); }
@@ -85,3 +96,23 @@
   .deep-distribution th:nth-child(2) { overflow-wrap:anywhere; }
   .deep-bar { grid-template-columns:minmax(5.4rem,auto) minmax(0,1fr) minmax(2rem,auto); gap:8px; }
 }
+.valuation-zones { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); margin:20px 0 12px; gap:4px; }
+.valuation-zones div { --zone:var(--link); text-align:center; border-top:5px solid var(--zone); padding:10px 3px; background:color-mix(in srgb,var(--zone) 6%,var(--surface)); border-radius:5px; overflow-wrap:anywhere; font-size:clamp(.68rem,2.5vw,.875rem); }
+.valuation-zones [data-zone="below"] { --zone:var(--up-text); }
+.valuation-zones [data-zone="above"] { --zone:var(--down-text); }
+.valuation-zones [aria-current] { box-shadow:inset 0 0 0 1px var(--zone); }
+.valuation-zones :is(span,b) { display:block; margin-top:5px; }
+.valuation-zones b { color:var(--zone); }
+#deep-curves { margin-top:18px; padding-top:16px; border-top:1px solid var(--border); }
+.deep-curve-controls { display:flex; align-items:end; gap:12px; flex-wrap:wrap; }
+.deep-curve-controls h3 { margin:auto auto auto 0; }
+.deep-curve-controls label { flex:0 1 auto; }
+.deep-curve-chart { margin:12px 0; padding:12px; border:1px solid var(--border); border-radius:10px; min-width:0; }
+.deep-curve-chart figcaption { display:flex; flex-wrap:wrap; gap:4px 16px; margin-bottom:12px; font-size:.83rem; font-weight:600; }
+.deep-curve-chart svg { display:block; width:100%; height:260px; cursor:crosshair; }
+.deep-curve-chart svg text { fill:var(--text-secondary); font-size:11px; }
+.deep-curve-chart .curve-axis-price { color:var(--link); fill:var(--link); }
+.deep-curve-chart .curve-axis-pe { color:var(--up-text); fill:var(--up-text); }
+#deep-curves input[type=range] { width:100%; accent-color:var(--link); cursor:ew-resize; }
+#deep-curve-content output { font-size:.83rem; font-variant-numeric:tabular-nums; display:block; margin-top:10px; }
+#deep-curve-content select { width:auto; max-width:100%; }

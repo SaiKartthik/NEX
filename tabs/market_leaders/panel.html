@@ -1,5 +1,5 @@
 <div id="market-deck">
-<header class="market-toolbar"><span>MARKET OVERVIEW</span><button id="refresh" type="button">Refresh data</button></header>
+<header class="deck-toolbar"><div class="deck-heading"><h1>Market Overview</h1></div><button id="refresh" type="button">Refresh data</button></header>
 <section class="market-stock-search" aria-label="Stock search">
   <div class="market-quick-row">
     <div class="market-index-tiles" role="group" aria-label="NSE benchmark indices">
@@ -21,7 +21,42 @@
   <p id="stock-search-status" role="status" aria-live="polite"></p>
   <div id="stock-search-results"></div>
 </section>
-<nav class="tabs" aria-label="Market views"><button class="active" data-view="gainers">Top gainers</button><button data-view="highs">52-week highs</button></nav>
+<nav class="tabs" aria-label="Market views"><button class="active" data-view="gainers">Top gainers</button><button data-view="highs">52-week highs</button><button data-view="capitalization">Market Capitalization</button></nav>
+<section id="cap-panel" class="table-panel" aria-labelledby="cap-title" hidden>
+  <div class="table-heading">
+    <div>
+      <div class="market-table-title">
+        <h2 id="cap-title">Market capitalization · ₹ crore</h2>
+        <button class="secondary info-trigger" popovertarget="cap-help" aria-label="About market capitalization">i</button>
+      </div>
+      <div id="cap-help" class="info-popover" popover role="dialog" aria-labelledby="cap-help-title">
+        <div class="info-popover-heading"><h2 id="cap-help-title">How changes are measured</h2><button class="secondary info-trigger" popovertarget="cap-help" popovertargetaction="hide" aria-label="Close information" autofocus>×</button></div>
+        <p>NEX compares two NSE end-of-day reports. Change equals (latest cap − earlier cap) ÷ earlier cap × 100. Changes in share count can affect this figure.</p>
+        <p>Latest price is the NSE closing price on the later date. Price change compares unadjusted closes over the same period. Splits and bonuses can affect it. A missing traded close is shown as a dash.</p>
+        <p>A week means seven calendar days. Months count back from the latest report. For missing dates, NEX checks up to seven days earlier. A dash means no matching symbol and series was available.</p>
+      </div>
+      <p id="cap-status" role="status"></p>
+    </div>
+    <div class="market-table-actions">
+      <label>Compare with<select id="cap-period">
+        <option value="1d">Previous session</option><option value="1w" selected>1 week ago</option>
+        <option value="1m">1 month ago</option><option value="3m">3 months ago</option>
+        <option value="6m">6 months ago</option><option value="12m">1 year ago</option>
+      </select></label>
+      <label>Sort by<select id="cap-sort"><option value="size">Largest market cap</option><option value="up">Biggest cap gain %</option><option value="down">Biggest cap loss %</option><option value="price-up">Biggest price gain %</option><option value="price-down">Biggest price loss %</option></select></label>
+    </div>
+  </div>
+  <div class="table-scroll">
+    <table id="cap-table">
+      <thead><tr><th scope="col">Symbol / series</th><th scope="col">Earlier cap (₹ cr)</th><th scope="col">Latest cap (₹ cr)</th><th scope="col">Cap change %</th><th scope="col">Latest price (₹)</th><th scope="col">Price change %</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+  <div class="table-footer"><span id="cap-count" role="status"></span>
+    <div><button class="secondary" id="cap-prev" disabled>Previous</button> <button class="secondary" id="cap-next" disabled>Next</button></div>
+  </div>
+</section>
+<div id="market-leader-results">
 <article class="market-momentum" aria-labelledby="market-momentum-heading">
   <h2 id="market-momentum-heading">NEX Momentum · Top performers</h2>
   <div class="market-momentum-leaders" aria-live="polite">
@@ -48,7 +83,7 @@
     <table>
       <thead>
         <tr><th scope="col">Rank</th><th scope="col">Security</th><th scope="col">Last price</th><th scope="col">Day gain %</th><th scope="col" id="high-label">Session high</th><th scope="col">Volume</th><th scope="col">Traded value</th><th scope="col">Market Capitalization (₹ crore)</th></tr>
-        <tr class="market-column-filters">
+        <tr class="column-filters market-column-filters">
           <td><input id="rank-filter" aria-label="Filter by exact rank" type="number" min="1" step="1" placeholder="Rank"></td>
           <td><input id="search" aria-label="Filter by stock ticker" type="search" placeholder="Ticker"></td>
           <td><input id="price-filter" aria-label="Minimum last price in rupees" type="number" min="0" step="any" placeholder="Min ₹"></td>
@@ -74,4 +109,4 @@
     <p id="market-cap-session"></p>
     <a id="source" href="https://www.nseindia.com/market-data/top-gainers-loosers" target="_blank" rel="noopener">View NSE source</a>
   </div>
-</footer></div>
+</footer></div></div>

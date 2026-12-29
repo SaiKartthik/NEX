@@ -155,17 +155,18 @@ def market_caps():
             saved, _ = read_json_cache(path)
         except (OSError, ValueError):
             saved = None
-        if saved and saved['asOf'] == today.isoformat():
+        if saved and saved.get('prices') and saved['asOf'] == today.isoformat():
             return saved
         if time.monotonic() - CAP_LAST_ATTEMPT >= 60:
             CAP_LAST_ATTEMPT = time.monotonic()
             for offset in range(8):
                 day = today - timedelta(days=offset)
                 date_text = day.isoformat()
-                if saved and date_text <= saved['asOf']:
+                if saved and (date_text < saved['asOf'] or (date_text == saved['asOf'] and saved.get('prices'))):
                     break
                 try:
-                    values = fetch_market_caps(date_text, all_series=True)
+                    prices = {}
+                    values = fetch_market_caps(date_text, all_series=True, prices=prices)
                 except HTTPError as error:
                     error.close()
                     if error.code in (404, 410):
@@ -174,7 +175,7 @@ def market_caps():
                 except (OSError, ValueError, KeyError, zipfile.BadZipFile, csv.Error):
                     break
                 if values:
-                    report = dict(values=values, asOf=date_text)
+                    report = dict(values=values, asOf=date_text, prices=prices)
                     try:
                         write_json_cache(path, report)
                     except OSError:

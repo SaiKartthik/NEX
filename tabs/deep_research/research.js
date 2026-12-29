@@ -27,7 +27,7 @@
       choose.type = 'button';
       choose.disabled = !slotsReady || savingSlots;
       choose.setAttribute('aria-pressed', String(index === activeSlot));
-      choose.setAttribute('aria-controls', 'deep-results');
+      choose.setAttribute('aria-controls', 'deep-valuation deep-results');
       choose.append(node('strong', stock ? stock.symbol : 'Add stock'));
       choose.append(node('span', stock ? stock.name : 'Search below to fill this slot'));
       choose.onclick = () => {
@@ -361,7 +361,10 @@
         legend.append(item);
       }
       const exact = node('details');
-      exact.append(node('summary', 'View exact intervals and counts'), table);
+      const scroll = node('div', null, 'table-scroll');
+      scroll.append(table);
+      addTableFilters(table, ['text', 'min']);
+      exact.append(node('summary', 'View exact intervals and counts'), scroll);
       const sizing = flatOnly ? 'All comparable closes were unchanged.'
         : 'Bin width: ' + Number(width.toFixed(digits)) + ' percentage points.' +
           (automatic ? (suggestedWidth > 0 ? ' The automatic count uses the middle 50% spread and number of sessions.'
@@ -416,16 +419,105 @@
         observeAnalysisEntrance(months);
 
     el('status').textContent = formatDateText(data.start) + ' to ' + formatDateText(data.end) +
-      ' ? ' + data.savedSessions + ' NSE sessions saved ? Latest saved session ' +
+      ' · ' + data.savedSessions + ' NSE sessions saved · Latest saved session ' +
       (formatDateText(data.latestSavedSession) || 'unavailable');
   }
 
-  async function showStock() {
+  let valuationRequest;
+  const multiple = value => value.toFixed(2) + '×';
+  function drawValuation(data) {
+    const summary = el('value-summary');
+    const source = node('a', 'Screener');
+    source.href = data.source;
+    source.target = '_blank';
+    source.rel = 'noopener';
+    el('value-source').append(source, ' · ' + data.financialBasis +
+      (data.asOf ? ' · ' + data.asOf : '') + ' · Retrieved ' + formatIstTimestamp(data.fetchedAt));
+    if (data.reason) {
+      summary.replaceChildren(node('strong', 'Valuation unavailable'), node('p', data.reason));
+      return;
+    }
+    const labels = {
+      below: 'Potentially undervalued relative to peers',
+      above: 'Potentially overvalued relative to peers',
+      within: 'Within the typical peer range'
+    };
+    const gap = data.difference === 0 ? 'at the peer median'
+      : Math.abs(data.difference).toFixed(1) + '% ' + (data.difference < 0 ? 'below' : 'above') + ' the peer median';
+    summary.replaceChildren(node('strong', labels[data.position]),
+      node('p', data.symbol + ' trades at ' + multiple(data.pe) + ' earnings, ' + gap + ' of ' + multiple(data.median) + '.'),
+      node('p', 'Middle 50% of ' + data.peers.length + ' peers · ' + multiple(data.low) + '–' + multiple(data.high) +
+        ' · Relative comparison only. Intrinsic value may differ.'));
+
+    const zones = node('div', null, 'valuation-zones');
+    for (const [key, title, range] of [
+      ['below', 'Undervalued', '< ' + multiple(data.low)],
+      ['within', 'Typical range', multiple(data.low) + ' – ' + multiple(data.high)],
+      ['above', 'Overvalued', '> ' + multiple(data.high)]
+    ]) {
+      const zone = node('div');
+      zone.dataset.zone = key;
+      zone.append(node('strong', title), node('span', range));
+      if (key === data.position) {
+        zone.setAttribute('aria-current', 'true');
+        zone.append(node('b', '▲ ' + data.symbol + ' ' + multiple(data.pe)));
+      }
+      zones.append(zone);
+    }
+    const rows = [data, ...data.peers];
+    const max = Math.max(...rows.map(item => item.pe));
+    const bars = node('div', null, 'deep-bars deep-pe-bars');
+    bars.style.setProperty('--peer-median', (100 * data.median / max) + '%');
+    for (const item of rows) {
+      const row = node('div', null, 'deep-bar');
+      const track = node('div', null, 'deep-track');
+      track.setAttribute('aria-hidden', 'true');
+      const fill = node('div', null, 'deep-fill');
+      fill.style.width = (100 * item.pe / max) + '%';
+      track.append(fill);
+      row.append(node(item === data ? 'strong' : 'span', item.symbol), track, node('strong', multiple(item.pe)));
+      bars.append(row);
+    }
+    const details = node('details');
+    details.append(node('summary', 'Current P/E by company'), bars);
+    el('value-chart').append(zones, details);
+  }
+
+  // Fetch fundamentals independently so slow peer data never delays NSE history.
+  async function loadValuation(symbol, refresh) {
+    valuationRequest?.abort();
+    if (el('curves')) valuationHistory(symbol);
+    if (!el('valuation')) return;
+    el('valuation').hidden = !symbol;
+    el('value-chart').replaceChildren();
+    el('value-source').replaceChildren();
+    if (!symbol) return;
+    el('value-title').textContent = symbol + ' · Peer valuation';
+    const summary = el('value-summary');
+    summary.textContent = 'Comparing price-to-earnings ratios…';
+    const request = valuationRequest = new AbortController();
+    const timer = setTimeout(() => request.abort(), 30000);
+    try {
+      const params = new URLSearchParams({symbol});
+      if (refresh) params.set('refresh', '1');
+      const response = await fetch('/api/deep-research/valuation?' + params, {signal:request.signal});
+      if (!response.ok) throw Error();
+      const data = await response.json();
+      if (request === valuationRequest && data.symbol === symbol) drawValuation(data);
+    } catch {
+      if (request === valuationRequest) summary.textContent = 'Valuation unavailable. Refresh stock data to retry.';
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async function showStock(refresh = false) {
     activeRequest?.abort();
     activeRequest = null;
     clearAnalysisEntrances(el('results'));
     el('results').replaceChildren();
     const stock = slots[activeSlot];
+    loadValuation(stock?.symbol, refresh);
     if (!stock) {
       el('status').textContent = 'Search for a stock to fill the selected slot.';
       selection();
@@ -433,7 +525,7 @@
     }
     const controller = activeRequest = new AbortController();
     selection();
-    el('status').textContent = 'Reading saved history for ' + stock.symbol + '?';
+    el('status').textContent = 'Reading saved history for ' + stock.symbol + '…';
     const timeout = setTimeout(() => controller.abort('timeout'), 30000);
     try {
       const response = await fetch('/api/deep-research?' + new URLSearchParams({symbol:stock.symbol}),
@@ -490,7 +582,7 @@
       if (id === searchId) el('search-status').textContent = 'Stock search is temporarily unavailable. Try again shortly.';
     }
   });
-  el('analyze').addEventListener('click', showStock);
+  el('analyze').addEventListener('click', () => showStock(true));
   selection();
   // Other tabs do not need to read slots or start an NSE download.
   async function openDeepResearch() {
@@ -505,6 +597,7 @@
     if (!slotsReady || route !== location.hash) return;
     const index = symbol ? slots.findIndex(stock => stock?.symbol === symbol) : -1;
     if (symbol && index < 0) {
+      loadValuation(null);
       activeRequest?.abort();
       activeRequest = null;
       clearAnalysisEntrances(el('results'));

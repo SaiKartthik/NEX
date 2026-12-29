@@ -224,7 +224,14 @@ def scan(params, data=None):
     high = numeric_filter(params, 'maxPrice', default=1e15)
     volume = numeric_filter(params, 'minVolume')
     reward = numeric_filter(params, 'minRewardRisk')
-    page = int(numeric_filter(params, 'page', minimum=1, maximum=1000, default=1))
+    column_symbol = first(params, 'columnSymbol').strip().upper()[:80]
+    company = first(params, 'columnCompany').strip().upper()[:80]
+    column_strategy = first(params, 'columnStrategy').strip().upper()[:80]
+    change = numeric_filter(params, 'minDayChange', minimum=-1e15, default=None)
+    column_price = numeric_filter(params, 'columnPrice', minimum=-1e15)
+    column_volume = numeric_filter(params, 'columnVolume', minimum=-1e15)
+    column_score = numeric_filter(params, 'columnScore', minimum=-1e15)
+    column_reward = numeric_filter(params, 'columnReward', minimum=-1e15, default=None)
     size = 50
     all_rows = data['rows']
     selected = [row for row in all_rows if (not search or search in row['symbol'] or search in row['name'].upper())
@@ -232,15 +239,30 @@ def scan(params, data=None):
                 and (not strategy or strategy in row['strategies'])
                 and row['score']['points'] >= score and low <= row['price'] <= high
                 and row['volume'] >= volume
-                and (not reward or row['plan'].get('valid') and row['plan']['riskReward'] >= reward)]
+                and (not reward or row['plan'].get('valid') and row['plan']['riskReward'] >= reward)
+                and column_symbol in row['symbol']
+                and company in (row['name'] + ' · ' + (row['sector'] or 'Unclassified')).upper()
+                and column_strategy in (', '.join(row['strategies']) or 'No setup').upper()
+                and (change is None or row['change'] is not None and row['change'] >= change)
+                and row['price'] >= column_price and row['volume'] >= column_volume
+                and row['score']['points'] >= column_score
+                and (column_reward is None or row['plan'].get('valid') and row['plan']['riskReward'] >= column_reward)]
+    def day_change(row):
+        change = row['change']
+        return -change if change is not None else float('inf')
+
+    if first(params, 'sort') == 'score':
+        selected.sort(key=lambda row: (-row['score']['points'], day_change(row), row['symbol']))
+    else:
+        selected.sort(key=lambda row: (day_change(row), row['symbol']))
     metadata = {key: value for key, value in data.items() if key != 'rows'}
     fields = ('symbol', 'name', 'price', 'change', 'volume', 'relativeVolume', 'sector', 'strategies')
-    return {**metadata, 'scanned': len(all_rows), 'matches': len(selected), 'page': page, 'pageSize': size,
+    return {**metadata, 'scanned': len(all_rows), 'matches': len(selected), 'page': 1, 'pageSize': size,
             'sectors': sorted({row['sector'] or 'Unclassified' for row in all_rows}),
             'rows': [{**{key: row[key] for key in fields},
                       'score': {key: row['score'][key] for key in ('points', 'coverage', 'band')},
                       'riskReward': row['plan']['riskReward'] if row['plan'].get('valid') else None}
-                     for row in selected[(page - 1) * size:page * size]]}
+                     for row in selected[:size]]}
 
 
 def scan_request(params):

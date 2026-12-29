@@ -29,6 +29,7 @@ ASSETS = {
     '/stock-show.js': ('tabs/stock_show/app.js', JAVASCRIPT),
     '/stock-show.css': ('tabs/stock_show/style.css', CSS),
     '/deep-research.js': ('tabs/deep_research/research.js', JAVASCRIPT),
+    '/valuation.js': ('tabs/deep_research/valuation.js', JAVASCRIPT),
     '/deep-research.css': ('tabs/deep_research/style.css', CSS),
     '/sector-news.js': ('tabs/sector_news/news.js', JAVASCRIPT),
     '/sector-news.css': ('tabs/sector_news/style.css', CSS),
@@ -309,7 +310,8 @@ class Handler(BaseHTTPRequestHandler):
                 stream_done.set()
                 if heartbeat is not None:
                     heartbeat.join()
-        elif path in ('/api/research', '/api/research/deals'):
+        elif path in ('/api/research', '/api/research/deals', '/api/deep-research/valuation',
+                      '/api/deep-research/valuation-history'):
             from tabs.stock_research.research import research, latest_deals, valid_symbol
             params = parse_qs(urlsplit(self.path).query)
             try:
@@ -317,7 +319,16 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError as error:
                 return self.send(400, {'error': str(error)})
             try:
-                self.send(200, latest_deals(symbol) if path.endswith('/deals') else research(symbol, params.get('refresh') == ['1']))
+                if path.endswith('/deals'):
+                    return self.send(200, latest_deals(symbol))
+                result = research(symbol, params.get('refresh') == ['1'])
+                if path.endswith('/valuation'):
+                    from tabs.deep_research.valuation import peer_valuation
+                    result = peer_valuation(result)
+                elif path.endswith('/valuation-history'):
+                    from tabs.deep_research.valuation import chart_history
+                    result = chart_history(result, params.get('peers') == ['1'])
+                self.send(200, result)
             except ValueError as error:
                 self.send(502, {'error': str(error)})
         elif path == '/api/ipos':
@@ -334,7 +345,14 @@ class Handler(BaseHTTPRequestHandler):
         elif path == '/api/index-quotes':
             self.send(200, market.index_quotes())
         elif path == '/api/market-caps':
-            self.send(200, market.market_caps())
+            report = market.market_caps()
+            self.send(200, {'asOf': report['asOf'], 'values': report['values']})
+        elif path == '/api/market-cap-history':
+            from tabs.market_leaders.capitalization import PERIODS, compare
+            period = parse_qs(urlsplit(self.path).query).get('period', ['1w'])[0]
+            if period not in PERIODS:
+                return self.send(400, {'error': 'Choose a supported comparison period.'})
+            self.send(200, compare(period))
         elif path == '/api/gainers':
             try:
                 self.send(200, market.gainers())

@@ -1,6 +1,9 @@
 <section id="sector-news-deck" hidden>
-  <header><span>SECTOR NEWS</span></header>
-  <section class="intro"><div><h1>Sector news intelligence</h1><p>Follow company and industry developments, grouped into events and compared with saved NSE sessions.</p></div></section>
+  <header class="deck-toolbar"><div class="deck-heading"><h1>Sector News</h1><button type="button" class="secondary info-trigger" aria-label="About Sector News" popovertarget="news-help">i</button></div></header>
+<div id="news-help" class="info-popover" popover role="dialog" aria-labelledby="news-help-title">
+  <div class="info-popover-heading"><h2 id="news-help-title">About Sector News</h2><button type="button" class="secondary info-trigger" aria-label="Close information" popovertarget="news-help" popovertargetaction="hide" autofocus>&times;</button></div>
+  <p>Follow company and industry developments, grouped into events and compared with saved NSE sessions.</p>
+</div>
   <section class="stock-search-panel">
     <form id="news-form">
       <label>Sector<select id="news-sector"><option value="">All sectors</option></select></label>
@@ -22,8 +25,11 @@
     </div>
     <section><h2>News timeline</h2><div id="news-timeline" class="news-timeline"></div></section>
     <section class="table-panel">
-      <div class="table-heading"><div><h2>NSE session comparison</h2><p id="news-market-note"></p></div></div>
-      <div class="table-scroll"><table><thead><tr><th>Trading session</th><th>News events</th><th>Equal-weight return</th><th>Advancing stocks</th><th>Volume change</th><th>Matched stocks</th><th>Mentioned stocks</th></tr></thead><tbody id="news-market-rows"></tbody></table></div>
+      <div class="table-heading"><div class="section-heading-info"><h2>NSE session comparison</h2><button type="button" class="secondary info-trigger" aria-label="About this section" popovertarget="news-market-info">i</button></div><div id="news-market-info" class="info-popover" popover role="dialog" aria-labelledby="news-market-info-title">
+  <div class="info-popover-heading"><h2 id="news-market-info-title">About this section</h2><button type="button" class="secondary info-trigger" aria-label="Close information" popovertarget="news-market-info" popovertargetaction="hide" autofocus>&times;</button></div>
+  <p id="news-market-note"></p>
+</div></div>
+      <div class="table-scroll"><table data-column-filters="text min min min min min text"><thead><tr><th>Trading session</th><th>News events</th><th>Equal-weight return</th><th>Advancing stocks</th><th>Volume change</th><th>Matched stocks</th><th>Mentioned stocks</th></tr></thead><tbody id="news-market-rows"></tbody></table></div>
       <p id="news-market-empty" class="chart-status"></p>
       <ul id="news-correlations" class="news-correlations"></ul>
     </section>

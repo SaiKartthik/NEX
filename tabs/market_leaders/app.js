@@ -77,6 +77,10 @@ function renderMomentum() {
 }
 
 function render() {
+  if (view === 'capitalization') {
+    $('refresh').disabled = Boolean(capRequest);
+    return;
+  }
   const high = view === 'highs';
   const group = high ? highsSnapshot : snapshot?.groups[$('group').value];
   const rows = group?.rows || [];
@@ -123,7 +127,17 @@ async function load() {
     render();
   }
 }
-document.querySelectorAll('[data-view]').forEach(button=>button.addEventListener('click',()=>{view=button.dataset.view; document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('active',b===button));render();if(view==='highs' && !highsSnapshot)loadHighs();}));
+document.querySelectorAll('[data-view]').forEach(button => button.addEventListener('click', () => {
+  view = button.dataset.view;
+  document.querySelectorAll('[data-view]').forEach(b => b.classList.toggle('active', b === button));
+  if ($('cap-panel')) {
+    $('market-leader-results').hidden = view === 'capitalization';
+    $('cap-panel').hidden = view !== 'capitalization';
+  }
+  render();
+  if (view === 'capitalization') loadComparison();
+  if (view === 'highs' && !highsSnapshot) loadHighs();
+}));
 $('group').addEventListener('change', render);
 for (const id of ['search', 'rank-filter', ...Object.keys(minimumFilters)]) {
   $(id).addEventListener('input', render);
@@ -193,7 +207,116 @@ async function loadMarketCaps() {
   }
 }
 
+// Keep the full comparison in memory so sorting and filtering cover every page.
+const capPageSize = 50;
+const capHasPrices = $('cap-table')?.tHead.rows[0].cells.length === 6;
+function appendCapChange(row, value) {
+  const change = row.insertCell();
+  change.textContent = pct(value);
+  if (value) change.className = value > 0 ? 'positive' : 'negative';
+}
+let capRequest, capRows = [], capMatches = [], capOffset = 0, capFilters = [];
+function drawCapPage() {
+  const body = $('cap-table').tBodies[0];
+  body.replaceChildren();
+  const end = Math.min(capOffset + capPageSize, capMatches.length);
+  for (const item of capMatches.slice(capOffset, end)) {
+    const row = body.insertRow();
+    const link = document.createElement('a');
+    link.className = 'symbol';
+    link.href = '#research/' + encodeURIComponent(item.symbol);
+    link.textContent = item.symbol;
+    row.insertCell().append(link, ' · ' + item.series);
+    row.insertCell().textContent = money(item.prior);
+    row.insertCell().textContent = money(item.current);
+    appendCapChange(row, item.change);
+    if (capHasPrices) {
+      row.insertCell().textContent = money(item.price);
+      appendCapChange(row, item.priceChange);
+    }
+  }
+  $('cap-prev').disabled = !capOffset;
+  $('cap-next').disabled = end >= capMatches.length;
+  $('cap-count').textContent = end ? `${capOffset + 1}–${end} of ${capMatches.length} securities`
+    : capRows.length ? 'No securities match your filters.' : '';
+}
+
+function filterCaps() {
+  const active = capFilters.filter(({input}) => input.value.trim());
+  capMatches = capRows.filter(row => active.every(({index, input}) => {
+    if (!index) return (row.symbol + ' ' + row.series).includes(input.value.trim().toUpperCase());
+    const value = row[['', 'prior', 'current', 'change', 'price', 'priceChange'][index]];
+    return value != null && value >= input.valueAsNumber;
+  }));
+  const sort = $('cap-sort').value;
+  capMatches.sort((a, b) => {
+    if (sort === 'size') return b.current - a.current;
+    const key = sort.startsWith('price-') ? 'priceChange' : 'change';
+    if (a[key] == null || b[key] == null) return (a[key] == null) - (b[key] == null);
+    return sort.endsWith('up') ? b[key] - a[key] : a[key] - b[key];
+  });
+  capOffset = 0;
+  drawCapPage();
+}
+
+// Older cached dashboard shells may still be in use during an upgrade.
+if ($('cap-table')) {
+  const types = Array($('cap-table').tHead.rows[0].cells.length).fill('min');
+  types[0] = 'text';
+  addTableFilters($('cap-table'), types, inputs => {
+    capFilters = inputs;
+    filterCaps();
+  });
+  $('cap-prev').onclick = () => { capOffset -= capPageSize; drawCapPage(); };
+  $('cap-next').onclick = () => { capOffset += capPageSize; drawCapPage(); };
+  $('cap-sort').onchange = filterCaps;
+  $('cap-period').onchange = loadComparison;
+}
+
+function capReportLink(day, source) {
+  const link = document.createElement('a');
+  link.href = source;
+  link.textContent = formatDateText(day);
+  link.title = 'Download NSE report (ZIP)';
+  return link;
+}
+
+async function loadComparison() {
+  capRequest?.abort();
+  const request = capRequest = new AbortController();
+  const status = $('cap-status');
+  $('refresh').disabled = true;
+  status.textContent = 'Checking NSE market-cap reports…';
+  capRows = [];
+  filterCaps();
+  try {
+    const response = await fetch('/api/market-cap-history?period=' + $('cap-period').value, {signal: request.signal});
+    if (!response.ok) throw new Error();
+    const data = await response.json();
+    if (request !== capRequest) return;
+    if (data.error) {
+      status.textContent = data.error;
+      return;
+    }
+    status.textContent = data.saved ? 'Saved NSE close · ' : 'NSE close · ';
+    if (data.fromDate) status.append(capReportLink(data.fromDate, data.priorSource), ' → ');
+    status.append(capReportLink(data.asOf, data.source));
+    if (!data.fromDate) status.append(' · Earlier report unavailable. Refresh to retry.');
+    else if (data.target !== data.fromDate) status.append(' · Prior session used for ' + formatDateText(data.target));
+    capRows = data.rows;
+    filterCaps();
+  } catch {
+    if (request === capRequest) status.textContent = 'Market-cap comparison unavailable. Refresh to retry.';
+  } finally {
+    if (request === capRequest) {
+      capRequest = null;
+      if (view === 'capitalization') $('refresh').disabled = false;
+    }
+  }
+}
+
 $('refresh').addEventListener('click', () => {
+  if (view === 'capitalization') loadComparison();
   load();
   loadHighs();
   loadIndexQuotes();
@@ -291,6 +414,7 @@ if (initialStock) {
 function openMarketStock() {
   const symbol = stockSymbolFromHash('market');
   if (!symbol) return;
+  if (view === 'capitalization') document.querySelector('[data-view="gainers"]').click();
   const filter = $('search');
   filter.value = symbol;
   if (snapshot || highsSnapshot) render();

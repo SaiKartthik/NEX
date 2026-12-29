@@ -1,11 +1,23 @@
 <section id="stock-show-deck" hidden>
-  <header><span>NEX-STOCK SHOW</span><span class="pill">NSE end-of-day research</span></header>
-  <section class="intro"><div><h1>Find and evaluate stock setups</h1><p>Screen saved NSE equity reports, inspect each score, and assess the setup with paper trade limits.</p></div></section>
+  <header class="deck-toolbar">
+    <div class="deck-heading"><h1>Nex-Stock Show</h1><button type="button" class="secondary info-trigger" aria-label="About Nex-Stock Show" popovertarget="show-help">i</button></div>
+    <button id="show-coverage-trigger" class="secondary info-trigger show-coverage-trigger" type="button" popovertarget="show-coverage-details" aria-label="Open report coverage details" hidden></button>
+  </header>
+<div id="show-help" class="info-popover" popover role="dialog" aria-labelledby="show-help-title">
+  <div class="info-popover-heading"><h2 id="show-help-title">Find and evaluate stock setups</h2><button type="button" class="secondary info-trigger" aria-label="Close information" popovertarget="show-help" popovertargetaction="hide" autofocus>&times;</button></div>
+  <p>Screen saved NSE equity reports, inspect each score, and assess the setup with paper trade limits.</p>
+</div>
   <div id="show-status" class="data-status" role="status" aria-live="polite">Select Scan market to load the saved NSE reports.</div>
-  <div id="show-coverage" class="data-status" hidden></div>
-  <section class="stock-search-panel">
-    <h2>Opportunity scanner</h2>
-    <form id="show-filter"><label>Stock or symbol<input name="q" type="search" maxlength="80" placeholder="e.g. SBIN"></label>
+  <div id="show-coverage-details" class="info-popover" popover role="dialog" aria-labelledby="show-coverage-title">
+    <div class="info-popover-heading"><h2 id="show-coverage-title">NSE report coverage</h2><button type="button" class="secondary info-trigger" aria-label="Close report coverage" popovertarget="show-coverage-details" popovertargetaction="hide" autofocus>&times;</button></div>
+    <p id="show-scan-summary"></p>
+    <p id="show-coverage"></p>
+  </div>
+  <section class="table-panel" aria-labelledby="show-scanner-title">
+    <div class="table-heading show-scanner-heading">
+      <h2 id="show-scanner-title">Opportunity scanner</h2>
+    </div>
+    <form class="filters" id="show-filter"><label>Stock or symbol<input name="q" type="search" maxlength="80" placeholder="e.g. SBIN"></label>
       <label>Sector<select name="sector"><option value="">All sectors</option></select></label>
       <label>Strategy<select name="strategy"><option value="">All strategies</option></select></label>
       <label>Minimum score<input name="score" type="number" min="0" max="100" placeholder="0"></label>
@@ -13,13 +25,22 @@
       <label>Max price (₹)<input name="maxPrice" type="number" min="0" step="any"></label>
       <label>Min daily volume<input name="minVolume" type="number" min="0"></label>
       <label>Min reward/risk<input name="minRewardRisk" type="number" min="0" step=".1"></label>
+      <label>Sort by<select name="sort"><option value="dayChange">Highest day change %</option><option value="score">Highest score</option></select></label>
       <button type="submit">Scan market</button>
     </form>
-  </section>
-  <section id="show-results" class="table-panel" hidden>
-    <div class="table-heading"><div><h2>Ranked equity setups</h2><p>Scores are rankings. Coverage shows how many of the 100 possible points had evidence.</p></div></div>
-    <div class="table-scroll"><table><thead><tr><th>Symbol</th><th>Company / sector</th><th>Close</th><th>Day change</th><th>Volume / relative</th><th>Score / coverage</th><th>Strategy</th><th>Reward/risk</th></tr></thead><tbody id="show-rows"></tbody></table></div>
-    <div class="table-footer"><span id="show-count"></span><div class="show-actions"><button id="show-prev" class="secondary">Previous</button><button id="show-next" class="secondary">Next</button></div></div>
+    <div id="show-results" hidden>
+      <div class="table-heading show-scanner-heading">
+        <h2 id="show-results-title">Ranked equity setups</h2>
+        <button type="button" class="secondary info-trigger" aria-label="About ranked equity setups" popovertarget="show-scanner-info">i</button>
+      </div>
+      <div id="show-scanner-info" class="info-popover" popover role="dialog" aria-labelledby="show-scanner-info-title">
+        <div class="info-popover-heading"><h2 id="show-scanner-info-title">Scores and coverage</h2><button type="button" class="secondary info-trigger" aria-label="Close ranked equity setup information" popovertarget="show-scanner-info" popovertargetaction="hide" autofocus>×</button></div>
+        <p>Scores rank the setups. Coverage shows how many of the 100 possible points had evidence.</p>
+        <p>The scanner and column filters apply to all indexed stocks. The table shows up to 50 matches, sorted by highest day change by default.</p>
+      </div>
+      <div class="table-scroll"><table id="show-table" role="table" aria-labelledby="show-results-title"><thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Symbol</th><th role="columnheader" scope="col">Company / sector</th><th role="columnheader" scope="col">Close</th><th role="columnheader" scope="col">Day change %</th><th role="columnheader" scope="col">Volume / relative</th><th role="columnheader" scope="col">Score / coverage</th><th role="columnheader" scope="col">Strategy</th><th role="columnheader" scope="col">Reward/risk</th></tr></thead><tbody id="show-rows" role="rowgroup"></tbody></table></div>
+      <div class="table-footer"><span id="show-count" role="status"></span></div>
+    </div>
   </section>
   <section id="show-detail" class="stock-search-panel" aria-live="polite" hidden></section>
   <section class="stock-search-panel">

@@ -37,6 +37,52 @@ function setSidebarCollapsed(collapsed) {
   sidebarToggle.title = label;
 }
 
+let openInfo;
+
+function positionInfoPopover() {
+  if (!openInfo) return;
+  const {popover, trigger} = openInfo;
+  const {clientWidth: width, clientHeight: height} = document.documentElement;
+  const anchor = trigger.getBoundingClientRect();
+  if (anchor.bottom <= 0 || anchor.top >= height || anchor.right <= 0 || anchor.left >= width) {
+    popover.hidePopover();
+    return;
+  }
+
+  const edge = 12;
+  const gap = 8;
+  const below = height - anchor.bottom - gap - edge;
+  const above = anchor.top - gap - edge;
+  const fullHeight = popover.scrollHeight + popover.offsetHeight - popover.clientHeight;
+  const placeBelow = below >= fullHeight || below >= above;
+  const available = placeBelow ? below : above;
+  popover.style.maxHeight = Math.max(0, available) + 'px';
+  const left = Math.max(edge, Math.min(anchor.left, width - popover.offsetWidth - edge));
+  const top = placeBelow ? anchor.bottom + gap : anchor.top - gap - popover.offsetHeight;
+  popover.style.inset = `${top}px auto auto ${left}px`;
+}
+
+const infoSizeObserver = new ResizeObserver(positionInfoPopover);
+document.addEventListener('toggle', event => {
+  const popover = event.target;
+  if (!popover.classList.contains('info-popover')) return;
+  if (event.newState === 'open') {
+    const trigger = event.source || document.querySelector(
+      `[popovertarget="${CSS.escape(popover.id)}"]:not([popovertargetaction="hide"])`);
+    if (!trigger) return;
+    openInfo = {popover, trigger};
+    infoSizeObserver.disconnect();
+    positionInfoPopover();
+    infoSizeObserver.observe(popover);
+    infoSizeObserver.observe(trigger);
+  } else if (openInfo?.popover === popover) {
+    openInfo = undefined;
+    infoSizeObserver.disconnect();
+  }
+}, true);
+window.addEventListener('resize', positionInfoPopover, {passive: true});
+window.addEventListener('scroll', positionInfoPopover, {capture: true, passive: true});
+
 if (sidebarToggle) {
   let collapsed = false;
   try { collapsed = localStorage.getItem(sidebarKey) === 'true'; } catch (_) { /* Storage can be disabled. */ }
@@ -111,6 +157,72 @@ function stockSymbolFromHash(deck) {
   } catch {
     return null;
   }
+}
+
+function tableFilterNumber(text) {
+  const number = text.replaceAll(',', '').replaceAll('₹', '').replaceAll('−', '-').trim()
+    .match(/^([+-]?(?:\d+(?:\.\d*)?|\.\d+))/);
+  return number ? Number(number[1]) : NaN;
+}
+
+// Apply display filters to the rows rendered by each tab, including async replacements.
+function addTableFilters(table, types, onFilter) {
+  const headings = table.tHead.rows[0].cells;
+  const filters = table.tHead.insertRow();
+  filters.className = 'column-filters';
+  const inputs = types.map((type, index) => {
+    const cell = filters.insertCell();
+    if (type === 'none') return null;
+    const input = document.createElement('input');
+    const heading = headings[index];
+    const numeric = type === 'min';
+    input.type = numeric ? 'number' : 'search';
+    if (numeric) input.step = 'any';
+    input.placeholder = numeric ? 'Minimum' : 'Filter';
+    input.setAttribute('aria-label', (numeric ? 'Minimum ' : 'Filter by ') + heading.textContent);
+    cell.append(input);
+    return {input, heading, numeric, index};
+  }).filter(Boolean);
+  // Paginated views filter the complete dataset before drawing the visible rows.
+  if (onFilter) {
+    filters.addEventListener('input', () => onFilter(inputs));
+    return;
+  }
+  const status = document.createElement('p');
+  status.className = 'column-filter-status';
+  status.setAttribute('role', 'status');
+  table.after(status);
+
+  function apply() {
+    const active = inputs.filter(({input}) => input.value.trim() !== '');
+    let total = 0, matching = 0;
+    for (const body of table.tBodies) {
+      for (const row of body.rows) {
+        const matches = active.every(({input, numeric, index}) => {
+          const text = row.cells[index]?.textContent || '';
+          return numeric ? tableFilterNumber(text) >= input.valueAsNumber
+            : text.toLowerCase().includes(input.value.trim().toLowerCase());
+        });
+        row.hidden = !matches;
+        total++;
+        if (matches) matching++;
+      }
+    }
+    status.textContent = active.length ? `${matching} of ${total} displayed rows match the filters.` : '';
+  }
+
+  filters.addEventListener('input', apply);
+  const observer = new MutationObserver(() => {
+    for (const {input, heading, numeric} of inputs) {
+      input.setAttribute('aria-label', (numeric ? 'Minimum ' : 'Filter by ') + heading.textContent);
+    }
+    apply();
+  });
+  observer.observe(table, {subtree: true, childList: true, characterData: true});
+}
+
+for (const table of document.querySelectorAll('table[data-column-filters]')) {
+  addTableFilters(table, table.dataset.columnFilters.split(' '));
 }
 
 function renderHistoryStatus(box, status) {

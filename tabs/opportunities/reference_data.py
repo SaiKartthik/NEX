@@ -25,17 +25,45 @@ def fetch(url):
     return content
 
 
-def fetch_market_caps(day, *, all_series=False):
+def closing_prices(archive, day):
+    """Use traded closes, never the paid-up value fallback in the cap file."""
+    prices = {}
+    name = f'pd{day:%d%m%Y}.csv'
+    if name not in archive.namelist() or archive.getinfo(name).file_size > MAX_BYTES:
+        return prices
+    with archive.open(name) as stream:
+        reader = csv.DictReader(io.TextIOWrapper(stream, encoding='utf-8-sig', errors='replace'))
+        for row in reader:
+            symbol = (row.get('SYMBOL') or '').strip()
+            series = (row.get('SERIES') or '').strip()
+            if not symbol or not series:
+                continue
+            try:
+                price = float(row.get('CLOSE_PRICE') or '')
+                volume = int(row.get('NET_TRDQTY') or '')
+            except ValueError:
+                continue
+            if math.isfinite(price) and price > 0 and volume > 0:
+                prices[f'{symbol}|{series}'] = price
+    return prices
+
+
+def fetch_market_caps(day, *, all_series=False, prices=None):
     day = datetime.fromisoformat(day)
     with zipfile.ZipFile(io.BytesIO(fetch(f'{CAP_SOURCE}PR{day:%d%m%y}.zip'))) as archive:
         entry = archive.getinfo(f'mcap{day:%d%m%Y}.csv')
         if entry.file_size > MAX_BYTES:
             raise ValueError('Market-cap report exceeds the download limit.')
         content = archive.read(entry).decode('utf-8-sig')
+        if prices is not None:
+            prices.update(closing_prices(archive, day))
     reader = csv.DictReader(io.StringIO(content))
     reader.fieldnames = [field.strip() for field in reader.fieldnames or []]
+    expected_date = day.strftime('%d %b %Y').upper()
     caps = {}
     for row in reader:
+        if ' '.join((row.get('Trade Date') or '').upper().split()) != expected_date:
+            raise ValueError('Unexpected NSE market-cap report date.')
         symbol = row['Symbol'].strip()
         series = row['Series'].strip()
         category = row['Category'].strip().lower()

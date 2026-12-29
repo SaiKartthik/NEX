@@ -1,8 +1,10 @@
 <section id="chart-deck" hidden>
-  <header><span>PRICE CHART</span><span class="pill">NSE daily history</span></header>
-  <section class="intro"><div><h1>Explore price history.</h1><p>View saved NSE daily reports for a stock.</p></div></section>
+  <header class="deck-toolbar"><div class="deck-heading"><h1>Price Chart</h1><button type="button" class="secondary info-trigger" aria-label="About Price Chart" popovertarget="chart-help">i</button></div></header>
+<div id="chart-help" class="info-popover" popover role="dialog" aria-labelledby="chart-help-title">
+  <div class="info-popover-heading"><h2 id="chart-help-title">About Price Chart</h2><button type="button" class="secondary info-trigger" aria-label="Close information" popovertarget="chart-help" popovertargetaction="hide" autofocus>&times;</button></div>
+  <p>Enter an NSE symbol and choose a daily, weekly or monthly timeframe. You can add a moving average and reset the view.</p>
+</div>
   <section class="table-panel chart-panel">
-    <div class="table-heading"><div><h2>Price chart</h2><p>Daily NSE closing reports · select a symbol and timeframe.</p></div></div>
     <form id="chart-form" class="chart-controls"><label>NSE symbol<input id="chart-symbol" placeholder="e.g. TCS" required maxlength="30"></label><label>Timeframe<select id="chart-timeframe"><option value="day">Daily</option><option value="week">Weekly</option><option value="month">Monthly</option></select></label><button type="submit">Load chart</button><button type="button" id="chart-reset" class="secondary">Reset view</button></form>
     <div class="chart-controls"><label>Moving average<select id="chart-indicator"><option value="">None</option><option>EMA9</option><option>EMA20</option><option>EMA50</option><option>EMA100</option><option>EMA200</option><option>SMA20</option><option>SMA50</option><option>SMA100</option><option>SMA200</option></select></label></div>
     <p id="chart-status" class="chart-status" role="status">Enter a symbol to view available daily reports.</p>
