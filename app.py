@@ -17,10 +17,12 @@ from common.paths import ROOT
 from common.json_cache import prune_json_cache
 from tabs.market_leaders import market
 
-PANELS = ('market_leaders', 'opportunities', 'stock_research', 'deep_research', 'chart', 'sector_news', 'ipo_calendar')
+PANELS = ('market_leaders', 'opportunities', 'stock_show', 'stock_research', 'deep_research', 'chart', 'sector_news', 'ipo_calendar')
 JAVASCRIPT = 'application/javascript; charset=utf-8'
 CSS = 'text/css; charset=utf-8'
 ASSETS = {
+    '/stock-show.js': ('tabs/stock_show/app.js', JAVASCRIPT),
+    '/stock-show.css': ('tabs/stock_show/style.css', CSS),
     '/deep-research.js': ('tabs/deep_research/research.js', JAVASCRIPT),
     '/deep-research.css': ('tabs/deep_research/style.css', CSS),
     '/sector-news.js': ('tabs/sector_news/news.js', JAVASCRIPT),
@@ -69,7 +71,33 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = self.path.split('?')[0]
-        if path == '/api/history/status':
+        if path == '/api/stock-show/status':
+            from tabs.stock_show.history import index_progress
+            try:
+                self.send(200, index_progress())
+            except (OSError, ValueError):
+                self.send(503, {'error': 'Index progress is unavailable.'})
+        elif path in ('/api/stock-show', '/api/stock-show/backtest'):
+            from tabs.stock_show import service
+            try:
+                params = parse_qs(urlsplit(self.path).query)
+                handler = service.replay_request if path.endswith('/backtest') else service.scan_request
+                result = handler(params)
+                if result is None:
+                    self.send(202, {'pending': True})
+                elif result.get('pending'):
+                    self.send(202, result)
+                elif 'error' in result:
+                    self.send(400, result)
+                else:
+                    self.send(200, result)
+            except ValueError as error:
+                self.send(400, {'error': str(error)})
+            except (OSError, sqlite3.Error):
+                self.send(503, {'error': 'Stock Show could not read or index the saved reports. Try again shortly.'})
+            except RuntimeError as error:
+                self.send(503, {'error': str(error)})
+        elif path == '/api/history/status':
             from common.history_status import read_status
             self.send(200, read_status())
         elif path == '/api/deep-research/slots':

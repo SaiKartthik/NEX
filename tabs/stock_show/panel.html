@@ -1,0 +1,44 @@
+<section id="stock-show-deck" hidden>
+  <header><span>NEX-STOCK SHOW</span><span class="pill">NSE end-of-day research</span></header>
+  <section class="intro"><div><h1>Find and evaluate stock setups</h1><p>Screen saved NSE equity reports, inspect each score, and assess the setup with paper trade limits.</p></div></section>
+  <div id="show-status" class="data-status" role="status" aria-live="polite">Select Scan market to load the saved NSE reports.</div>
+  <div id="show-coverage" class="data-status" hidden></div>
+  <section class="stock-search-panel">
+    <h2>Opportunity scanner</h2>
+    <form id="show-filter"><label>Stock or symbol<input name="q" type="search" maxlength="80" placeholder="e.g. SBIN"></label>
+      <label>Sector<select name="sector"><option value="">All sectors</option></select></label>
+      <label>Strategy<select name="strategy"><option value="">All strategies</option></select></label>
+      <label>Minimum score<input name="score" type="number" min="0" max="100" placeholder="0"></label>
+      <label>Min price (₹)<input name="minPrice" type="number" min="0" step="any"></label>
+      <label>Max price (₹)<input name="maxPrice" type="number" min="0" step="any"></label>
+      <label>Min daily volume<input name="minVolume" type="number" min="0"></label>
+      <label>Min reward/risk<input name="minRewardRisk" type="number" min="0" step=".1"></label>
+      <button type="submit">Scan market</button>
+    </form>
+  </section>
+  <section id="show-results" class="table-panel" hidden>
+    <div class="table-heading"><div><h2>Ranked equity setups</h2><p>Scores are rankings. Coverage shows how many of the 100 possible points had evidence.</p></div></div>
+    <div class="table-scroll"><table><thead><tr><th>Symbol</th><th>Company / sector</th><th>Close</th><th>Day change</th><th>Volume / relative</th><th>Score / coverage</th><th>Strategy</th><th>Reward/risk</th></tr></thead><tbody id="show-rows"></tbody></table></div>
+    <div class="table-footer"><span id="show-count"></span><div class="show-actions"><button id="show-prev" class="secondary">Previous</button><button id="show-next" class="secondary">Next</button></div></div>
+  </section>
+  <section id="show-detail" class="stock-search-panel" aria-live="polite" hidden></section>
+  <section class="stock-search-panel">
+    <h2>Paper portfolio</h2><p>Track positions and their risk in this browser. Enter your actual paper fills and exits.</p>
+    <div id="show-portfolio"></div>
+    <p id="show-portfolio-status" role="status"></p>
+  </section>
+  <section class="stock-search-panel">
+    <h2>Historical simulation</h2><p>Daily next-session execution for a selected symbol. Results use the saved period, verified adjustments when available, and modeled costs.</p>
+    <form id="show-backtest"><label>Replay scope<select name="scope"><option value="stock">Single stock</option><option value="market">Dated NSE EQ universe</option></select></label>
+      <label>NSE symbol<input name="symbol" maxlength="30" required placeholder="e.g. SBIN"></label>
+      <label>From (DD-MM-YYYY)<input name="start" placeholder="Last 12 months"></label>
+      <label>Through (DD-MM-YYYY)<input name="end" placeholder="Latest saved session"></label>
+      <label>Minimum score<input name="score" type="number" min="0" max="100" value="25"></label>
+      <label>Maximum holding sessions<input name="hold" type="number" min="7" max="10" value="8"></label>
+      <label>Strategy<select name="strategy"><option value="">All strategies</option></select></label>
+      <button type="submit">Run simulation</button>
+    </form>
+    <p id="show-backtest-status" role="status"></p>
+    <div id="show-backtest-results"></div>
+  </section>
+</section>

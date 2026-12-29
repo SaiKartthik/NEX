@@ -115,6 +115,7 @@ def initialize():
 def run(stop):
     """Periodically fill missing scheduled reports without making browsers wait."""
     from tabs.deep_research.research import history_period, research_setting
+    from tabs.stock_show.sources import refresh as refresh_stock_show
 
     interval_seconds = max(1, int(SETTINGS.get('check_interval_seconds', 300)))
     while not stop.is_set():
@@ -133,6 +134,7 @@ def run(stop):
             if warning:
                 logging.warning('NSE history worker: %s', warning)
             write_status(coverage(end))
+            refresh_stock_show(stop)
         except (OSError, sqlite3.Error, ValueError):
             logging.exception('NSE history worker could not update coverage')
             try:

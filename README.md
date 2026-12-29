@@ -62,6 +62,29 @@ The movement view counts advances, dips and unchanged closes against the previou
 
 The `[deep_research]` section of `config.toml` controls the daily lookback (365 calendar days), the monthly return window (12 months), the default interval sizing mode (`manual` or `auto`), the initial manual interval count (5), and the search window for a baseline close (14 days). Restart NEX after editing the configuration.
 
+## Nex-Stock show
+
+Open **Nex-Stock show** to scan the latest saved NSE EQ session. The first scan indexes the Bhavcopies in SQLite. Select a stock to inspect the technical inputs, the eight-factor score breakdown, and an estimated long paper trade plan. Unavailable inputs earn no points and reduce the displayed coverage. A score ranks setups and does not estimate the chance of profit.
+
+The scanner uses raw exchange OHLCV, EMA, Wilder RSI/ADX/ATR, and MACD. Relative strength compares 20-session price returns against benchmarks on matching dates. The shared worker obtains recent official NSE index and delivery files and public corporate announcements. Historical sector comparisons require dated sector classifications. The planner uses the signal-day high, earlier resistance, ATR buffers, and the cost and risk assumptions in `[stock_show.portfolio]`. The browser-only paper ledger never sends orders.
+
+The historical replay evaluates completed sessions, checks for a next-session trigger or gap rejection, and applies modeled costs and conservative stop-first handling when a daily candle could reach both the stop and target. Single-stock replays support up to five years of locally indexed reports. Market replays use the EQ universe observed in the saved reports for each date, including delisted names when those reports are available. Market replays are limited to 90 saved sessions per request. Results include a chronological development/holdout split and fixed-rule quarterly forward slices. Market results describe individual setups, so overlapping trades do not produce a portfolio drawdown. Exchange notes and verified intraday data are needed to resolve fills a daily bar cannot establish.
+
+The rebuildable raw-price index is stored in `data/stock-show.sqlite3`. Supply additional official NSE Bhavcopy CSVs under `Database/stock_show/raw/` for longer history. Keep their exchange filenames. Optional CSVs in `Database/stock_show/` extend the analysis:
+
+| File | Columns |
+| --- | --- |
+| `indices.csv` | `date,index,close` |
+| `sectors.csv` | `date,symbol,sector,sector_index` |
+| `delivery.csv` | `date,symbol,delivery_percent,delivery_quantity` |
+| `corporate_actions.csv` | `date,symbol,price_factor,volume_factor` |
+| `execution_limits.csv` | `date,symbol,reason` |
+| `intraday.csv` | `symbol,timestamp,interval_minutes,open,high,low,close,volume` |
+| `events.csv` | `symbol,published_at,event_date,category,summary,sentiment,relevance,source_url,verified` |
+| `fundamentals.csv`, `ownership.csv`, `deals.csv` | `date,symbol,summary,source_url` |
+
+Use `YYYY-MM-DD` for CSV dates and include a UTC offset on timestamps. Corporate-action factors are backward multipliers for sessions before the effective date. Raw quotes remain intact. Execution constraints mark sessions as uncertain for replay. Intraday rows use bar-end timestamps and a 5, 15, or 30 minute interval. Supply supplemental reports from an authorized source.
+
 ## Opportunities and saved history
 
 Open **Opportunities**, enter an ending date in `DD-MM-YYYY`, set a trading-session count from 2 to 365, and select **Analyze**. The default is 21 sessions. The screen can filter by market capitalization and ranks qualifying stocks and sectors by the configured rules. A partial result uses the saved sessions inside the requested period.

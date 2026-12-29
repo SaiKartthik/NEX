@@ -73,3 +73,35 @@ closed_dates = [
 ]
 # Additional sessions that fall on weekends, such as Muhurat Trading.
 extra_trading_dates = [2025-02-01, 2026-02-01, 2026-11-08]
+
+[stock_show]
+# Retain indexed raw OHLCV even when the shared CSV cache expires.
+archive_years = 5
+# Fetch dated NSE reference reports after the shared daily equity history check.
+refresh_exchange_references = true
+index_history_sessions = 30
+delivery_history_sessions = 7
+
+[stock_show.sector_indices]
+# Current industry label to comparison index. Historical runs use dated sectors.csv.
+"Financial Services" = "Nifty Financial Services"
+"Information Technology" = "Nifty IT"
+"Automobile and Auto Components" = "Nifty Auto"
+"Fast Moving Consumer Goods" = "Nifty FMCG"
+"Healthcare" = "Nifty Healthcare Index"
+"Metals & Mining" = "Nifty Metal"
+"Realty" = "Nifty Realty"
+
+[stock_show.portfolio]
+# Browser-local paper trading limits in rupees. No orders are sent.
+capital = 50000
+riskPerTrade = 250
+maxOpenRisk = 750
+maxDeployment = 40000
+maxAllocation = 15000
+maxPositions = 3
+# One-way paper assumptions in basis points. Set these to match your own charges.
+chargesBps = 12
+slippageBps = 10
+minRewardRisk = 1.5
+maxEntryGapAtr = 0.5

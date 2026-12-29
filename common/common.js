@@ -94,6 +94,7 @@ function dataStatus(anchor, source, fetchedAt, detail, stale=false) {
 const deckTitles = {
   market: 'Market leaders',
   opportunities: 'Opportunities',
+  'stock-show': 'Nex-Stock show',
   chart: 'Price chart',
   'sector-news': 'Sector News',
   ipos: 'IPO Calendar',

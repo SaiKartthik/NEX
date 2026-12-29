@@ -1,10 +1,11 @@
 // Cache the app shell for offline use. Market data stays on the API path.
-const CACHE = 'nex-shell-v60';
+const CACHE = 'nex-shell-v61';
 const SHELL = [
   '/', '/common.js', '/style.css', '/pwa.js', '/icon.png', '/manifest.webmanifest',
   '/app.js', '/market.css', '/ipo.js', '/ipo.css', '/research.js', '/research.css',
   '/opportunities.js', '/opportunities.css', '/chart.js', '/chart.css', '/lightweight-charts.js',
-  '/sector-news.js', '/sector-news.css', '/deep-research.js', '/deep-research.css'
+  '/sector-news.js', '/sector-news.css', '/deep-research.js', '/deep-research.css',
+  '/stock-show.js', '/stock-show.css'
 ];
 
 self.addEventListener('install', event => {
