@@ -92,7 +92,7 @@ function dataStatus(anchor, source, fetchedAt, detail, stale=false) {
 }
 
 const deckTitles = {
-  market: 'Market leaders',
+  market: 'Market Overview',
   opportunities: 'Opportunities',
   'stock-show': 'Nex-Stock show',
   chart: 'Price chart',
@@ -101,6 +101,17 @@ const deckTitles = {
   research: 'Stock research',
   'deep-research': 'Deep Research'
 };
+
+function stockSymbolFromHash(deck) {
+  const [view, encoded, extra] = location.hash.slice(1).split('/');
+  if (view !== deck || !encoded || extra !== undefined) return null;
+  try {
+    const symbol = decodeURIComponent(encoded).toUpperCase();
+    return /^[A-Z0-9][A-Z0-9&.\-]{0,29}$/.test(symbol) ? symbol : null;
+  } catch {
+    return null;
+  }
+}
 
 function renderHistoryStatus(box, status) {
   box.hidden = false;
@@ -201,7 +212,13 @@ function showDeck() {
     else tab.removeAttribute('aria-current');
   }
   for (const key of Object.keys(deckTitles)) {
-    document.getElementById(key === 'ipos' ? 'ipo-deck' : key + '-deck').hidden = key !== deck;
+    const panel = document.getElementById(key === 'ipos' ? 'ipo-deck' : key + '-deck');
+    if (key !== deck) {
+      for (const popover of panel.querySelectorAll('.info-popover')) {
+        if (popover.hidePopover && popover.matches(':popover-open')) popover.hidePopover();
+      }
+    }
+    panel.hidden = key !== deck;
   }
   document.title = 'NEX · ' + deckTitles[deck];
 }

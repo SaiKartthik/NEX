@@ -6,6 +6,7 @@ import math
 import re
 import threading
 import time
+import zipfile
 from datetime import datetime, timedelta, timezone
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
@@ -16,6 +17,13 @@ from common.paths import DATA
 
 FEED = 'https://www.nseindia.com/api/live-analysis-variations?index=gainers'
 SOURCE = 'https://www.nseindia.com/market-data/top-gainers-loosers'
+INDEX_FEED = 'https://www.nseindia.com/api/allIndices'
+INDEX_NAMES = {'NIFTY 50': 'nifty50', 'NIFTY BANK': 'banknifty'}
+INDEX_LOCK = threading.Lock()
+INDEX_LAST_ATTEMPT = float('-inf')
+INDEX_WARNING = 'NSE index quotes are temporarily unavailable.'
+CAP_LOCK = threading.Lock()
+CAP_LAST_ATTEMPT = float('-inf')
 HIGH_SOURCE = 'https://www.nseindia.in/market-data/52-week-high-equity-market'
 HIGH_CSV = 'https://nsearchives.nseindia.com/content/CM_52_wk_High_low_{:%d%m%Y}.csv'
 HIGH_LOCK = threading.Lock()
@@ -84,6 +92,95 @@ def number(value):
         return result if math.isfinite(result) else None
     except (TypeError, ValueError):
         return None
+
+
+def normalize_indices(payload):
+    if not isinstance(payload, dict) or not isinstance(payload.get('data'), list):
+        raise ValueError('Unexpected NSE index feed.')
+    quotes = {}
+    for row in payload['data']:
+        if not isinstance(row, dict):
+            continue
+        key = INDEX_NAMES.get(str(row.get('indexSymbol') or row.get('index')).upper())
+        level = number(row.get('last'))
+        if key and level is not None and level > 0:
+            quotes[key] = dict(level=level, change=number(row.get('percentChange')))
+    if len(quotes) != len(INDEX_NAMES):
+        raise ValueError('NSE index feed is missing a benchmark quote.')
+    return dict(quotes=quotes, asOf=payload.get('timestamp'), warning=None)
+
+
+def index_quotes():
+    """Fetch both benchmark levels together and retain the last good snapshot."""
+    global INDEX_LAST_ATTEMPT
+    path = DATA / 'index-quotes.json'
+    with INDEX_LOCK:
+        try:
+            saved, modified = read_json_cache(path)
+        except (OSError, ValueError):
+            saved, modified = None, 0
+        if saved and time.time() - modified < 60:
+            return saved
+        if time.monotonic() - INDEX_LAST_ATTEMPT >= 60:
+            INDEX_LAST_ATTEMPT = time.monotonic()
+            try:
+                request = Request(INDEX_FEED, headers={'Accept': 'application/json',
+                                                      'User-Agent': 'NSE-Research-Local/1.0'})
+                with urlopen(request, timeout=8) as response:
+                    snapshot = normalize_indices(json.load(response))
+            except (OSError, ValueError):
+                pass
+            else:
+                try:
+                    write_json_cache(path, snapshot)
+                except OSError:
+                    # The quote is still valid if the local cache cannot be written.
+                    pass
+                return snapshot
+        if saved:
+            return dict(saved, warning='Showing the last saved NSE index quotes.')
+        return dict(quotes={}, asOf=None, warning=INDEX_WARNING)
+
+
+def market_caps():
+    """Share the newest available NSE end-of-day cap report across both market views."""
+    from tabs.opportunities.opportunities import analysis_date
+    from tabs.opportunities.reference_data import fetch_market_caps
+
+    global CAP_LAST_ATTEMPT
+    path = DATA / 'market-overview-caps.json'
+    today = analysis_date()
+    with CAP_LOCK:
+        try:
+            saved, _ = read_json_cache(path)
+        except (OSError, ValueError):
+            saved = None
+        if saved and saved['asOf'] == today.isoformat():
+            return saved
+        if time.monotonic() - CAP_LAST_ATTEMPT >= 60:
+            CAP_LAST_ATTEMPT = time.monotonic()
+            for offset in range(8):
+                day = today - timedelta(days=offset)
+                date_text = day.isoformat()
+                if saved and date_text <= saved['asOf']:
+                    break
+                try:
+                    values = fetch_market_caps(date_text, all_series=True)
+                except HTTPError as error:
+                    error.close()
+                    if error.code in (404, 410):
+                        continue
+                    break
+                except (OSError, ValueError, KeyError, zipfile.BadZipFile, csv.Error):
+                    break
+                if values:
+                    report = dict(values=values, asOf=date_text)
+                    try:
+                        write_json_cache(path, report)
+                    except OSError:
+                        pass
+                    return report
+        return saved or dict(values={}, asOf=None)
 
 
 def normalize(payload):

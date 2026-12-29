@@ -260,3 +260,15 @@ oEl('worksheet-form').addEventListener('submit',event=>{
   try{localStorage.setItem(worksheetKey,JSON.stringify(all));oEl('worksheet-status').textContent=`Saved ${symbol} on this device.`;showWorksheets();}catch{oEl('worksheet-status').textContent='Browser storage is unavailable; worksheet was not saved.';}
 });
 showWorksheets();
+
+function openWorksheetStock() {
+  const symbol = stockSymbolFromHash('opportunities');
+  if (!symbol) return;
+  if (oEl('worksheet-symbol').value.trim().toUpperCase() === symbol) {
+    oEl('worksheet-horizon').focus();
+    return;
+  }
+  fillWorksheet(symbol, readWorksheets()[symbol]);
+}
+window.addEventListener('hashchange', openWorksheetStock);
+openWorksheetStock();

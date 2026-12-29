@@ -459,8 +459,16 @@
     form.start.placeholder = market ? 'Last 90 calendar days' : 'Last 12 months';
   });
   function open() {
-    if (root.hidden || loaded || scanRequest) return;
-    scan();
+    if (root.hidden) return;
+    const symbol = stockSymbolFromHash('stock-show');
+    if (symbol) {
+      const filter = el('filter');
+      filter.reset();
+      filter.elements.q.value = symbol;
+      scan();
+    } else if (!loaded && !scanRequest) {
+      scan();
+    }
   }
   window.addEventListener('hashchange', open);
   open();

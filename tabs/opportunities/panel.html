@@ -1,16 +1,15 @@
 <section id="opportunities-deck" hidden><header><span>OPPORTUNITY RESEARCH</span><span class="pill">NSE daily history</span></header>
 <section class="intro"><div><h1>Find stocks to research</h1><p>See which NSE stocks gained over your selected period and averaged at least <span id="opportunities-turnover">the minimum</span> in daily traded value.</p></div>
-<details class="opportunities-help">
-  <summary class="secondary" aria-label="How to use Opportunities">?</summary>
-  <div class="stock-search-panel">
-    <h2>How to use Opportunities</h2>
+<button type="button" class="secondary info-trigger" aria-label="How to use Opportunities" popovertarget="opportunities-help">?</button>
+  <div id="opportunities-help" class="info-popover" popover role="dialog" aria-labelledby="opportunities-help-title">
+    <div class="info-popover-heading"><h2 id="opportunities-help-title">How to use Opportunities</h2><button type="button" class="secondary info-trigger" aria-label="Close Opportunities help" popovertarget="opportunities-help" popovertargetaction="hide" autofocus>×</button></div>
     <ol class="opportunities-steps">
       <li>Enter the ending date and number of trading days, then select <strong>Analyze</strong>. NEX saves each daily report in Database and calculates results for that period.</li>
       <li>Pick a stock and tap <strong>Research</strong> to review its financials, valuation and peers.</li>
       <li>Tap <strong>Use in worksheet</strong> to fill in the stock and see its dated closing price. Add your holding period, price assumptions and risks, then save. Try <strong>Fill example</strong> below to see a completed draft.</li>
     </ol>
   </div>
-</details></section>
+</section>
 <div id="opportunities-notice" class="data-status" role="status" aria-live="polite">Enter a date and trading-day count, then select Analyze.</div>
 <p id="opportunities-history-status" class="data-status" role="status" aria-live="polite" hidden></p>
 <div id="opportunities-progress" class="opportunities-progress" aria-hidden="true" hidden><span></span></div>

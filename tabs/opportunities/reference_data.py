@@ -25,7 +25,7 @@ def fetch(url):
     return content
 
 
-def fetch_market_caps(day):
+def fetch_market_caps(day, *, all_series=False):
     day = datetime.fromisoformat(day)
     with zipfile.ZipFile(io.BytesIO(fetch(f'{CAP_SOURCE}PR{day:%d%m%y}.zip'))) as archive:
         entry = archive.getinfo(f'mcap{day:%d%m%Y}.csv')
@@ -36,14 +36,19 @@ def fetch_market_caps(day):
     reader.fieldnames = [field.strip() for field in reader.fieldnames or []]
     caps = {}
     for row in reader:
-        if row['Series'].strip() != 'EQ' or row['Category'].strip().lower() != 'listed':
+        symbol = row['Symbol'].strip()
+        series = row['Series'].strip()
+        category = row['Category'].strip().lower()
+        if not symbol or not series or category not in ('listed', 'permitted'):
+            continue
+        if not all_series and (series != 'EQ' or category != 'listed'):
             continue
         try:
             cap = float(row['Market Cap(Rs.)'].replace(',', '')) / 10_000_000
         except (ValueError, AttributeError):
             continue
         if math.isfinite(cap) and cap > 0:
-            caps[row['Symbol'].strip()] = cap
+            caps[f'{symbol}|{series}' if all_series else symbol] = cap
     return caps
 
 

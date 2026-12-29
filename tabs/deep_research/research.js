@@ -3,6 +3,7 @@
   const el = id => document.getElementById('deep-' + id);
   let slots = Array(5).fill(null);
   let slotsReady = false;
+  let slotsRequest;
   let savingSlots = false;
   let slotMessage = 'Loading saved stock slots…';
   let activeSlot = 0;
@@ -69,7 +70,6 @@
       slotsReady = true;
       slotMessage = '';
       activeSlot = Math.max(0, slots.findIndex(Boolean));
-      showStock();
     } catch {
       slotMessage = 'Could not load saved slots. Reload the page to try again.';
       selection();
@@ -493,11 +493,30 @@
   el('analyze').addEventListener('click', showStock);
   selection();
   // Other tabs do not need to read slots or start an NSE download.
-  function openDeepResearch() {
+  async function openDeepResearch() {
     if (location.hash.split('/')[0] !== '#deep-research') return;
+    const route = location.hash;
+    const symbol = stockSymbolFromHash('deep-research');
     loadHistoryStatus(el('history-status'));
-    if (slotsReady) showStock();
-    else loadSlots();
+    if (!slotsReady) {
+      slotsRequest ??= loadSlots().finally(() => { slotsRequest = null; });
+      await slotsRequest;
+    }
+    if (!slotsReady || route !== location.hash) return;
+    const index = symbol ? slots.findIndex(stock => stock?.symbol === symbol) : -1;
+    if (symbol && index < 0) {
+      activeRequest?.abort();
+      activeRequest = null;
+      clearAnalysisEntrances(el('results'));
+      el('results').replaceChildren();
+      el('status').textContent = 'Choose ' + symbol + ' below to add it to a stock slot.';
+      selection();
+      el('query').value = symbol;
+      el('search-form').requestSubmit();
+      return;
+    }
+    if (index >= 0) activeSlot = index;
+    showStock();
   }
   window.addEventListener('hashchange', openDeepResearch);
   openDeepResearch();

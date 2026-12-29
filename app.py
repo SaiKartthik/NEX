@@ -331,6 +331,10 @@ class Handler(BaseHTTPRequestHandler):
                 self.send(200, market.search_stocks(query))
             except ValueError as error:
                 self.send(502, {'error': str(error)})
+        elif path == '/api/index-quotes':
+            self.send(200, market.index_quotes())
+        elif path == '/api/market-caps':
+            self.send(200, market.market_caps())
         elif path == '/api/gainers':
             try:
                 self.send(200, market.gainers())

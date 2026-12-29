@@ -1,24 +1,4 @@
 #opportunities-deck .worksheet{margin-top:24px}#opportunities-deck .worksheet form{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch;gap:14px}#opportunities-deck .worksheet textarea{width:100%;min-height:80px;resize:vertical}#opportunities-deck .worksheet label:nth-child(n+6){grid-column:1/-1}#opportunities-deck .worksheet form button{justify-self:start}#worksheet-list{display:grid;gap:10px;margin-top:18px}#worksheet-list article{padding:15px}#worksheet-list h3{margin:0 0 7px}@media(max-width:760px){#opportunities-deck .worksheet form{grid-template-columns:1fr 1fr}#opportunities-deck .worksheet label:nth-child(-n+2),#opportunities-deck .worksheet label:nth-child(n+6){grid-column:1/-1}}
-.opportunities-help { position: relative; flex: 0 0 auto; }
-.opportunities-help summary {
-  display: grid;
-  width: 44px;
-  height: 44px;
-  place-items: center;
-  border-radius: 50%;
-  list-style: none;
-  cursor: pointer;
-  font-weight: 700;
-}
-.opportunities-help summary::-webkit-details-marker { display: none; }
-.opportunities-help summary:focus-visible { outline: 3px solid var(--primary); outline-offset: 3px; }
-.opportunities-help > .stock-search-panel {
-  position: absolute;
-  z-index: 2;
-  inset: calc(100% + 8px) 0 auto auto;
-  width: min(420px, calc(100vw - 32px));
-  box-shadow: 0 8px 24px #0002;
-}
 .opportunities-steps { margin: 12px 0 0; padding-inline-start: 24px; }
 .opportunities-steps li + li { margin-top: 8px; }
 .opportunities-progress {

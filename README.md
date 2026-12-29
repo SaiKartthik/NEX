@@ -10,7 +10,7 @@ NEX is a Python-powered workspace for exploring Indian equities. It brings NSE m
 
 | Area | What it does |
 | --- | --- |
-| **Market leaders** | Displays NSE's published daily gainers list, with search, filters and CSV export. |
+| **Market Overview** | Displays NSE's published daily gainers list, with search, filters and CSV export. |
 | **Opportunities** | Builds a historical screen from saved daily NSE equity reports. |
 | **Stock research** | Shows available company metrics, peers, sector comparisons, deal information and links to Screener summaries. |
 | **Deep Research** | Lets you fill up to five stock slots and inspect one selected stock's saved one-year daily movement at a time. |
@@ -113,7 +113,7 @@ If you serve NEX through Cloudflare, set a Cache Rule to **Eligible for cache** 
 
 ## Data sources and interpretation
 
-- **Market leaders:** NSE's published top-gainers endpoint. The source list is limited to the categories and rows NSE publishes; it is not a full-market ranking. The displayed session timestamp is from the source and can be earlier than today.
+- **Market Overview:** NSE's published top-gainers endpoint. The source list is limited to the categories and rows NSE publishes; it is not a full-market ranking. The displayed session timestamp is from the source and can be earlier than today.
 - **52-week highs:** NEX fetches the latest available NSE adjusted high/low CSV. Price and volume are taken from a saved daily report when the matching date is available.
 - **Stock directory:** NSE's official equity directory, cached locally. A price is shown only when the symbol is present in the saved market-leaders snapshot.
 - **Company research:** Public Screener pages. Screener's own AI summaries are linked where available; NEX does not reproduce protected summaries or generate replacement text. Bulk/block-deal information is sourced separately from NSE.
