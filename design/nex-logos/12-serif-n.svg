@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-labelledby="title description">
+  <title>NEX Signature N</title>
+  <desc>A drawn serif N with a restrained editorial character.</desc>
+  <rect x="4" y="4" width="120" height="120" rx="25" fill="#131C2E"/>
+  <path fill="#F4E6C5" d="M26 91v-3c9 0 12-3 12-11V48c0-6-4-8-12-8v-3h24l36 40V51c0-8-3-11-12-11v-3h28v3c-9 0-12 3-12 11v40h-6L42 45v32c0 8 3 11 12 11v3z"/>
+</svg>

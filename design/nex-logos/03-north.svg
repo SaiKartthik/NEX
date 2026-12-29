@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-labelledby="title description">
+  <title>NEX North</title>
+  <desc>A compact compass with one axis pointing forward.</desc>
+  <rect x="4" y="4" width="120" height="120" rx="25" fill="#112A2B"/>
+  <path fill="#D8FAEC" d="M63 26l8 29 29 8-29 8-8 31-8-31-29-8 29-8z"/>
+  <path fill="#63E3BC" d="M63 63 90 37l-9 21z"/>
+  <circle cx="63" cy="63" r="3" fill="#112A2B"/>
+</svg>

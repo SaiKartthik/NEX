@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-labelledby="title description">
+  <title>NEX Index Wordmark</title>
+  <desc>Custom NEX lettering cut from an angular grid.</desc>
+  <rect x="4" y="4" width="120" height="120" rx="25" fill="#101827"/>
+  <path fill="#F7F7F2" d="M20 80V48h6l14 20V48h6v32h-6L26 60v20zm34 0V48h22v6H60v7h13v6H60v7h16v6z"/>
+  <path fill="#ACA4FF" d="M81 48h7l8 11 8-11h7L99 64l12 16h-7l-8-11-8 11h-7l12-16z"/>
+</svg>

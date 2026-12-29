@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-labelledby="title description">
+  <title>NEX Open Book</title>
+  <desc>Two pages form a narrow upward signal in the center.</desc>
+  <rect x="4" y="4" width="120" height="120" rx="25" fill="#E6F4F3"/>
+  <path fill="#194C51" d="M25 39c16 0 30 7 39 18v34c-11-9-23-14-39-14z"/>
+  <path fill="#3F9B96" d="M103 39c-16 0-30 7-39 18v34c11-9 23-14 39-14z"/>
+  <path d="M43 61l13 6 13-12 13-5" fill="none" stroke="#E6F4F3" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

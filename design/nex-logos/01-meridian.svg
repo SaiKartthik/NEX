@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-labelledby="title description">
+  <title>NEX Meridian</title>
+  <desc>A rising diagonal with the weight of a single drawn letter.</desc>
+  <rect x="4" y="4" width="120" height="120" rx="25" fill="#101827"/>
+  <path fill="#F7F7F2" d="M31 89V39h12l43 39V39h11v50H85L42 50v39z"/>
+  <path fill="#63E3BC" d="M43 39h15l28 26v13z"/>
+</svg>

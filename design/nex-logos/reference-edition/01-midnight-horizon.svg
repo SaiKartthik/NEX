@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 260" role="img" aria-labelledby="title description">
+  <title>NEX Midnight Horizon</title>
+  <desc>A brass half-sun with a carved north needle and three clean horizon lines.</desc>
+  <rect width="320" height="260" fill="#101827"/>
+  <g transform="translate(83.2 17) scale(1.2)">
+    <path fill="#D7AE72" fill-rule="evenodd" d="M26 66a38 38 0 0 1 76 0zM64 36l5 21 20-2-25 10-25-10 20 2z"/>
+    <path d="M22 76h84M34 87h60M47 98h34" fill="none" stroke="#F7ECD7" stroke-width="4" stroke-linecap="round"/>
+  </g>
+  <path fill="#FFF9EB" transform="translate(96 156) scale(0.89)" d="M0 0h11l26 32V10Q37 3 29 3V0h18v3q-7 0-7 7v30h-4L9 7v23q0 7 8 7v3H0v-3q6 0 6-7V9q0-6-6-6zM56 0h31l1 11h-3q-1-8-10-8h-8v15h6q6 0 6-5h3v13h-3q0-5-6-5h-6v16h10q8 0 10-9h3l-2 12H56v-3q5 0 5-6V9q0-6-5-6zM98 0h20v3q-6 0-3 5l8 11 8-11q3-5-2-5V0h15v3q-5 0-9 5l-10 14 9 11q4 4 10 4v3h-22v-3q6 0 3-5l-8-10-8 11q-3 4 3 4v3H98v-3q5 0 8-4l9-14-8-10q-4-6-9-6z"/><text x="160" y="217" fill="#D7AE72" text-anchor="middle" font-family="Arial, sans-serif" font-size="8" font-weight="600" letter-spacing="1.5">NAVIGATE &#183; EVALUATE &#183; EXECUTE</text>
+</svg>

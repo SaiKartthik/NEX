@@ -6,6 +6,7 @@ let candleSeries;
 let volumeSeries;
 let averageSeries;
 let chartIndicators = {};
+let chartCandles = [];
 let chartRequest = 0;
 let chartLibrary;
 const chartCanvas = document.getElementById('chart-canvas');
@@ -37,17 +38,40 @@ function chartThemeOptions() {
   const background = chartColor('--surface');
   const text = chartColor('--text-primary');
   const grid = chartColor('--border');
+  const gridLines = chartColor('--chart-grid') || grid;
   return {
-    layout: {background: {type: 'solid', color: background}, textColor: text, attributionLogo: true},
-    grid: {vertLines: {color: grid}, horzLines: {color: grid}},
+    layout: {background: {type: 'solid', color: background}, textColor: text,
+      fontFamily: chartColor('--site-font'), attributionLogo: true},
+    grid: {vertLines: {color: gridLines}, horzLines: {color: gridLines}},
     rightPriceScale: {borderColor: grid},
     timeScale: {borderColor: grid}
   };
 }
 
 window.addEventListener('nex-theme-change', () => {
-  if (chartInstance) chartInstance.applyOptions(chartThemeOptions());
+  if (!chartInstance) return;
+  const range = chartInstance.timeScale().getVisibleLogicalRange();
+  chartInstance.applyOptions(chartThemeOptions());
+  candleSeries.applyOptions(candleColors());
+  updateVolume();
+  updateAverage();
+  if (range) chartInstance.timeScale().setVisibleLogicalRange(range);
 });
+
+function candleColors() {
+  const up = chartColor('--bullish');
+  const down = chartColor('--bearish');
+  return {upColor: up, downColor: down, borderUpColor: up, borderDownColor: down,
+    wickUpColor: up, wickDownColor: down};
+}
+
+function updateVolume() {
+  const up = chartColor('--volume-up');
+  const down = chartColor('--volume-down');
+  volumeSeries.setData(chartCandles.map(row => ({
+    time: row.time, value: row.volume, color: row.close >= row.open ? up : down
+  })));
+}
 
 async function loadChart(symbol) {
   const requestId = ++chartRequest;
@@ -55,7 +79,8 @@ async function loadChart(symbol) {
   chartStatus.textContent = 'Loading locally saved NSE daily reports…';
   try {
     const query = new URLSearchParams({symbol, timeframe});
-    const [response] = await Promise.all([fetch('/api/chart?' + query), loadChartLibrary()]);
+    const [response] = await Promise.all([fetch('/api/chart?' + query), loadChartLibrary(),
+      document.fonts?.load('400 12px Geist').catch(() => [])]);
     const data = await response.json();
     if (requestId !== chartRequest) return;
     if (!response.ok) throw Error(data.error || 'Chart data unavailable.');
@@ -67,29 +92,20 @@ async function loadChart(symbol) {
         handleScale: false,
         ...chartThemeOptions()
       });
-      const up = chartColor('--bullish');
-      const down = chartColor('--bearish');
-      candleSeries = chartInstance.addSeries(LightweightCharts.CandlestickSeries, {
-        upColor: up, downColor: down,
-        borderUpColor: up, borderDownColor: down,
-        wickUpColor: up, wickDownColor: down
-      });
+      candleSeries = chartInstance.addSeries(LightweightCharts.CandlestickSeries, candleColors());
       volumeSeries = chartInstance.addSeries(LightweightCharts.HistogramSeries, {priceScaleId: ''});
       volumeSeries.priceScale().applyOptions({scaleMargins: {top: 0.8, bottom: 0}});
       averageSeries = chartInstance.addSeries(LightweightCharts.LineSeries, {lineWidth: 2});
     }
     chartIndicators = data.indicators || {};
+    chartCandles = data.candles;
     updateAverage();
-    candleSeries.setData(data.candles);
-    const volumeUp = chartColor('--volume-up');
-    const volumeDown = chartColor('--volume-down');
-    volumeSeries.setData(data.candles.map(row => ({
-      time: row.time, value: row.volume, color: row.close >= row.open ? volumeUp : volumeDown
-    })));
+    candleSeries.setData(chartCandles);
+    updateVolume();
     if (data.candles.length) chartInstance.timeScale().fitContent();
     chartStatus.textContent = data.candles.length
       ? `${symbol} · ${data.candles.length} ${timeframe} candles · Latest session ${formatDateText(data.candles.at(-1).time)} · NSE end-of-day data`
-      : 'No saved OHLCV reports for this symbol. Run an Opportunities analysis to download daily reports.';
+      : 'No saved price history for this symbol yet. Check the spelling or try again after the background history check.';
   } catch (error) {
     if (requestId === chartRequest) chartStatus.textContent = error.message;
   }

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-labelledby="title description">
+  <title>NEX Ledger</title>
+  <desc>A strong N carved out of a ruled square.</desc>
+  <rect x="4" y="4" width="120" height="120" rx="25" fill="#F4F2FE"/>
+  <rect x="30" y="30" width="68" height="68" rx="8" fill="#272151"/>
+  <path fill="#F4F2FE" d="M43 85V43h8l26 29V43h8v42h-8L51 56v29z"/>
+  <path d="M25 53h5m-5 11h5m-5 11h5m68-22h5m-5 11h5m-5 11h5" stroke="#8D7DF0" stroke-width="2" stroke-linecap="round"/>
+</svg>

@@ -1,12 +1,15 @@
 """Assemble the NEX dashboard and route browser requests to each feature module."""
 import argparse
 import csv
+import gzip
+import hashlib
 import importlib.util
 import json
 import sqlite3
 import sys
 import threading
 import time
+from functools import lru_cache
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -21,6 +24,8 @@ PANELS = ('market_leaders', 'opportunities', 'stock_show', 'stock_research', 'de
 JAVASCRIPT = 'application/javascript; charset=utf-8'
 CSS = 'text/css; charset=utf-8'
 ASSETS = {
+    '/fonts/Geist.woff2': ('common/fonts/Geist.woff2', 'font/woff2'),
+    '/fonts/Geist-Italic.woff2': ('common/fonts/Geist-Italic.woff2', 'font/woff2'),
     '/stock-show.js': ('tabs/stock_show/app.js', JAVASCRIPT),
     '/stock-show.css': ('tabs/stock_show/style.css', CSS),
     '/deep-research.js': ('tabs/deep_research/research.js', JAVASCRIPT),
@@ -44,14 +49,47 @@ ASSETS = {
     '/research.js': ('tabs/stock_research/research.js', JAVASCRIPT),
     '/research.css': ('tabs/stock_research/style.css', CSS),
     '/icon.png': ('common/icon.png', 'image/png'),
-    '/favicon.ico': ('common/icon.png', 'image/png'),
+    '/icon.svg': ('common/icon.svg', 'image/svg+xml'),
+    '/icon-192.png': ('common/icon-192.png', 'image/png'),
+    '/favicon.ico': ('common/favicon.ico', 'image/vnd.microsoft.icon'),
 }
 
 
 def render_dashboard():
     shell = (ROOT / 'common/index.html').read_text(encoding='utf-8')
+    # Ship the shared layout with the HTML so it does not need a blocking stylesheet request.
+    styles = (ROOT / 'common/style.css').read_text(encoding='utf-8')
+    styles += '\n' + (ROOT / 'tabs/market_leaders/style.css').read_text(encoding='utf-8')
     panels = [(ROOT / 'tabs' / name / 'panel.html').read_text(encoding='utf-8') for name in PANELS]
-    return shell.replace('<!-- NEX_TABS -->', '\n'.join(panels)).encode('utf-8')
+    return shell.replace('<!-- NEX_STYLES -->', '<style>\n' + styles + '\n</style>').replace(
+        '<!-- NEX_TABS -->', '\n'.join(panels)).encode('utf-8')
+
+
+@lru_cache(maxsize=1)
+def dashboard_response():
+    """Build the public, static dashboard once per server process."""
+    page = render_dashboard()
+    compressed = gzip.compress(page, compresslevel=6, mtime=0)
+    return page, compressed, 'W/"' + hashlib.sha256(page).hexdigest() + '"'
+
+
+def accepts_gzip(header):
+    """Respect an explicit gzip preference before using a wildcard."""
+    preferences = {}
+    for entry in header.split(','):
+        encoding, *parameters = entry.strip().lower().split(';')
+        for parameter in parameters:
+            name, _, value = parameter.strip().partition('=')
+            if name.strip() == 'q':
+                try:
+                    quality = float(value)
+                except ValueError:
+                    quality = 0
+                break
+        else:
+            quality = 1
+        preferences[encoding.strip()] = quality
+    return 0 < preferences.get('gzip', preferences.get('*', 0)) <= 1
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -68,6 +106,36 @@ class Handler(BaseHTTPRequestHandler):
     def stream_event(self, event):
         self.wfile.write(json.dumps(event, allow_nan=False).encode('utf-8') + b'\n')
         self.wfile.flush()
+
+    def send_dashboard(self, *, head=False):
+        started = time.perf_counter()
+        page, compressed, etag = dashboard_response()
+        client_tags = [tag.strip().removeprefix('W/') for tag in self.headers.get('If-None-Match', '').split(',')]
+        unchanged = '*' in client_tags or etag.removeprefix('W/') in client_tags
+        encoded = accepts_gzip(self.headers.get('Accept-Encoding', ''))
+        body = compressed if encoded else page
+        self.send_response(304 if unchanged else 200)
+        self.send_header('Cache-Control', 'public, max-age=30, s-maxage=300')
+        self.send_header('ETag', etag)
+        self.send_header('Vary', 'Accept-Encoding')
+        self.send_header('X-Content-Type-Options', 'nosniff')
+        if not unchanged:
+            self.send_header('Content-Type', 'text/html; charset=utf-8')
+            self.send_header('Content-Length', str(len(body)))
+            if encoded:
+                self.send_header('Content-Encoding', 'gzip')
+        self.send_header('Server-Timing', f'nex;dur={(time.perf_counter() - started) * 1000:.2f}')
+        self.end_headers()
+        if not unchanged and not head:
+            self.wfile.write(body)
+
+    def do_HEAD(self):
+        if urlsplit(self.path).path == '/':
+            self.send_dashboard(head=True)
+        else:
+            self.send_response(404)
+            self.send_header('Cache-Control', 'no-store')
+            self.end_headers()
 
     def do_GET(self):
         path = self.path.split('?')[0]
@@ -274,7 +342,7 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError as error:
                 self.send(502, {'error': str(error)})
         elif path == '/':
-            self.send(200, render_dashboard(), 'text/html; charset=utf-8')
+            self.send_dashboard()
         elif path in ASSETS:
             name, mime = ASSETS[path]
             self.send(200, (ROOT / name).read_bytes(), mime)
@@ -343,6 +411,7 @@ if __name__ == '__main__':
     parser.add_argument('--port', type=int, default=8765)
     parser.add_argument('--host', default='127.0.0.1', help='Bind address (default: 127.0.0.1)')
     args = parser.parse_args()
+    dashboard_response()
     from tabs.opportunities.opportunities import prune_csv_cache, prune_sqlite_history
     prune_csv_cache()
     prune_sqlite_history()

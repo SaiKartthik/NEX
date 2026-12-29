@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 260" role="img" aria-labelledby="title description">
+  <title>NEX Pace</title>
+  <desc>Three carefully spaced brass chevrons carry the mark forward.</desc>
+  <rect width="320" height="260" fill="#121B2B"/>
+  <g transform="translate(96 30)"><rect x="7" y="7" width="114" height="114" rx="23" fill="#232D40"/><path fill="#FFF9EB" d="M21 89V39h10l30 30V39h12v50H62L33 59v30z"/><path d="m79 52 11 12-11 12m10-24 11 12-11 12m10-24 11 12-11 12" stroke="#C39A59" stroke-width="3" fill="none" stroke-linejoin="round"/></g><path fill="#FFF9EB" transform="translate(96 156) scale(0.89)" d="M0 40V0h6l28 30V0h6v40h-6L6 10v30zM54 40V0h32v6H60v11h23v6H60v11h26v6zM98 0h8l15 16 15-16h8l-19 20 19 20h-8l-15-16-15 16h-8l19-20z"/><text x="160" y="217" fill="#C39A59" text-anchor="middle" font-family="Arial, sans-serif" font-size="8" font-weight="600" letter-spacing="1.5">NAVIGATE &#183; EVALUATE &#183; EXECUTE</text>
+</svg>

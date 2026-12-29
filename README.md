@@ -105,6 +105,12 @@ The decision worksheet stores a thesis, holding period, price scenarios and risk
 
 Edit the commented `config.toml` to change the Opportunities defaults, thresholds, result limits, timeouts and retention values. Restart NEX after editing. SQLite and CSV history are shared by users of the same server; worksheet content remains per browser.
 
+## Faster public hosting
+
+NEX prepares the HTML dashboard at startup, serves it compressed to browsers that accept gzip, and allows browsers and shared caches to reuse it briefly. The `Server-Timing: nex` response header reports application time for the document. Public first-byte time also includes the connection and any tunnel or proxy delay.
+
+If you serve NEX through Cloudflare, set a Cache Rule to **Eligible for cache** for the dashboard root only. For the existing hostname, use `(http.host eq "nex.saibros.site" and http.request.uri.path eq "/" and http.request.uri.query eq "")`. Respect the origin cache headers, which give shared caches five minutes. Keep `/api/` uncached. After deployment, inspect `CF-Cache-Status` on repeated requests to the same Cloudflare location to confirm the rule is working.
+
 ## Data sources and interpretation
 
 - **Market leaders:** NSE's published top-gainers endpoint. The source list is limited to the categories and rows NSE publishes; it is not a full-market ranking. The displayed session timestamp is from the source and can be earlier than today.

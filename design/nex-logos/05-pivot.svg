@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-labelledby="title description">
+  <title>NEX Pivot</title>
+  <desc>Three ascending market bars reduced to a balanced silhouette.</desc>
+  <rect x="4" y="4" width="120" height="120" rx="25" fill="#E5F4EA"/>
+  <g stroke="#155844" stroke-width="3" stroke-linecap="round">
+    <path d="M39 62v33M64 47v33M89 32v33"/>
+  </g>
+  <path fill="#155844" d="M32 69h14v16H32zM57 54h14v16H57z"/>
+  <path fill="#30987A" d="M82 39h14v16H82z"/>
+</svg>

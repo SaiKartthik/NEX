@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-labelledby="title description">
+  <title>NEX Ribbon</title>
+  <desc>An N folded from two long planes and a contrasting hinge.</desc>
+  <rect x="4" y="4" width="120" height="120" rx="25" fill="#ECEAFE"/>
+  <path fill="#4737CB" d="M28 91V48l15-11v43zM85 91V48l15-11v43z"/>
+  <path fill="#5145E5" d="M43 37l42 33v21L43 58z"/>
+  <path fill="#AAA1FF" d="M43 37l42 33v9L43 46z"/>
+</svg>

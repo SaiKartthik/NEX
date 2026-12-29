@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 260" role="img" aria-labelledby="title description">
+  <title>NEX Observatory</title>
+  <desc>A double arch frames a fine, ivory compass needle.</desc>
+  <rect width="320" height="260" fill="#121B2B"/>
+  <g transform="translate(96 30)"><path d="M16 69a48 48 0 0 1 96 0M26 69a38 38 0 0 1 76 0" fill="none" stroke="#C39A59" stroke-width="2.1"/><path fill="#FFF9EB" d="M64 20l6 37 29-4-35 15-35-15 29 4z"/><path d="M15 75h98m-81 10h64m-48 10h32" stroke="#C39A59" stroke-width="3" fill="none" stroke-linecap="round"/></g><path fill="#FFF9EB" transform="translate(96 156) scale(0.89)" d="M0 40V0h6l28 30V0h6v40h-6L6 10v30zM54 40V0h32v6H60v11h23v6H60v11h26v6zM98 0h8l15 16 15-16h8l-19 20 19 20h-8l-15-16-15 16h-8l19-20z"/><text x="160" y="217" fill="#C39A59" text-anchor="middle" font-family="Arial, sans-serif" font-size="8" font-weight="600" letter-spacing="1.5">NAVIGATE &#183; EVALUATE &#183; EXECUTE</text>
+</svg>

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 260" role="img" aria-labelledby="title description">
+  <title>NEX Brass Sundial</title>
+  <desc>A striped sun and a small rhombus with a deliberately quiet profile.</desc>
+  <rect width="320" height="260" fill="#F3EEE3"/>
+  <g transform="translate(96 30)"><path fill="#C39A59" d="M21 61a44 44 0 0 1 86 0zM20 65h88v5H20zM20 74h88v4H20z"/><path d="M13 85h102" stroke="#192A2A" stroke-width="2"/><path fill="#103B35" d="M64 36l6 10-6 7-6-7z"/></g><path fill="#192A2A" transform="translate(96 156) scale(0.89)" d="M0 0h11l26 32V10Q37 3 29 3V0h18v3q-7 0-7 7v30h-4L9 7v23q0 7 8 7v3H0v-3q6 0 6-7V9q0-6-6-6zM56 0h31l1 11h-3q-1-8-10-8h-8v15h6q6 0 6-5h3v13h-3q0-5-6-5h-6v16h10q8 0 10-9h3l-2 12H56v-3q5 0 5-6V9q0-6-5-6zM98 0h20v3q-6 0-3 5l8 11 8-11q3-5-2-5V0h15v3q-5 0-9 5l-10 14 9 11q4 4 10 4v3h-22v-3q6 0 3-5l-8-10-8 11q-3 4 3 4v3H98v-3q5 0 8-4l9-14-8-10q-4-6-9-6z"/><text x="160" y="217" fill="#103B35" text-anchor="middle" font-family="Arial, sans-serif" font-size="8" font-weight="600" letter-spacing="1.5">NAVIGATE &#183; EVALUATE &#183; EXECUTE</text>
+</svg>

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-labelledby="title description">
+  <title>NEX Vector X</title>
+  <desc>An asymmetric X set in two quiet tones.</desc>
+  <rect x="4" y="4" width="120" height="120" rx="25" fill="#0F2821"/>
+  <path fill="#6FE1B6" d="M31 37h15l51 54H82z"/>
+  <path fill="#E4F7EF" d="M82 37h15L72 63l-7-8zM56 65l7 8-17 18H31z"/>
+</svg>

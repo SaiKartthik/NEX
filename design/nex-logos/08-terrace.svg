@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-labelledby="title description">
+  <title>NEX Terrace</title>
+  <desc>A stepped form reads like a price move without using an arrow.</desc>
+  <rect x="4" y="4" width="120" height="120" rx="25" fill="#F3F0E7"/>
+  <path fill="#172033" d="M28 93V72h22V56h22V39h28v11H83v17H61v16H39v10z"/>
+  <path fill="#5649DB" d="M72 39h28v11H83z"/>
+  <path d="M53 93h47" stroke="#172033" stroke-width="2"/>
+</svg>

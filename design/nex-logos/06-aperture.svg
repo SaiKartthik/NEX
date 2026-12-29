@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-labelledby="title description">
+  <title>NEX Aperture</title>
+  <desc>Four corner cuts define a letter through negative space.</desc>
+  <rect x="4" y="4" width="120" height="120" rx="25" fill="#5145E5"/>
+  <path fill="#F7F7F2" d="M33 91V37h14l39 37V37h10v54H82L43 54v37z"/>
+  <path d="M33 59h10m43 10h10" stroke="#5145E5" stroke-width="4"/>
+</svg>

@@ -162,9 +162,38 @@ function clearAnalysisEntrances(container) {
   }
 }
 
+const deckStyles = {
+  opportunities: '/opportunities.css',
+  'stock-show': '/stock-show.css',
+  chart: '/chart.css',
+  'sector-news': '/sector-news.css',
+  ipos: '/ipo.css',
+  research: '/research.css',
+  'deep-research': '/deep-research.css'
+};
+const requestedDeckStyles = new Set();
+
+function loadDeckStyles(deck) {
+  const href = deckStyles[deck];
+  if (!href || requestedDeckStyles.has(href)) return;
+  requestedDeckStyles.add(href);
+  const stylesheet = document.createElement('link');
+  stylesheet.rel = 'stylesheet';
+  stylesheet.href = href;
+  // A nonmatching stylesheet can download without holding up the shared UI.
+  stylesheet.media = 'print';
+  stylesheet.addEventListener('load', () => { stylesheet.media = 'all'; }, {once: true});
+  stylesheet.addEventListener('error', () => {
+    requestedDeckStyles.delete(href);
+    stylesheet.remove();
+  }, {once: true});
+  document.head.append(stylesheet);
+}
+
 function showDeck() {
   const requested = location.hash.slice(1).split('/')[0];
   const deck = Object.hasOwn(deckTitles, requested) ? requested : 'market';
+  loadDeckStyles(deck);
   for (const tab of document.querySelectorAll('[data-deck]')) {
     const active = tab.dataset.deck === deck;
     tab.classList.toggle('selected', active);

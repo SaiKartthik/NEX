@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-labelledby="title description">
+  <title>NEX Relay</title>
+  <desc>Two connected runs suggest market movement and continuity.</desc>
+  <rect x="4" y="4" width="120" height="120" rx="25" fill="#101827"/>
+  <path d="M29 77 47 59l16 12 32-31M29 90l18-18 16 12 32-31" fill="none" stroke="#8EA7FC" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="95" cy="40" r="5" fill="#F7F7F2"/>
+</svg>

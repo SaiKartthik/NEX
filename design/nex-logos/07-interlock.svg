@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-labelledby="title description">
+  <title>NEX Interlock</title>
+  <desc>An N and X share the diagonal in one interlocking stroke.</desc>
+  <rect x="4" y="4" width="120" height="120" rx="25" fill="#141427"/>
+  <path d="M32 89V39l63 50M32 39l63 50m0-50L72 59" fill="none" stroke="#BDB5FF" stroke-width="10" stroke-linecap="square" stroke-linejoin="round"/>
+  <path d="M58 71 37 89" fill="none" stroke="#F7F7F2" stroke-width="10" stroke-linecap="square"/>
+</svg>

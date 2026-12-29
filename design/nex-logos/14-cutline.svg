@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-labelledby="title description">
+  <title>NEX Cutline</title>
+  <desc>A diamond divided along a single sharp market line.</desc>
+  <rect x="4" y="4" width="120" height="120" rx="25" fill="#201C41"/>
+  <path fill="#AEA5FF" d="M64 26l38 38-13 13H63l19-19-18-18-18 18H32z"/>
+  <path fill="#F7F7F2" d="M64 102 26 64l13-13h26L46 70l18 18 18-18h14z"/>
+</svg>
