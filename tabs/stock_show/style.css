@@ -1,8 +1,5 @@
 .show-actions { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
 #stock-show-deck .deck-toolbar { flex-wrap:nowrap; }
-.show-coverage-trigger { flex:none; display:grid; place-items:center; }
-.show-coverage-trigger::before { content:''; width:12px; height:12px; border-radius:50%; background:var(--down-text); }
-.show-coverage-trigger[data-coverage="complete"]::before { background:var(--up-text); }
 .show-scanner-heading { justify-content:flex-start; gap:8px; }
 #stock-show-deck .stock-search-panel { margin-bottom:18px; }
 #stock-show-deck .table-scroll { margin-block:8px; }

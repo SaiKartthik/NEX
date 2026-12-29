@@ -5,7 +5,7 @@ const rNum=new Intl.NumberFormat('en-IN',{maximumFractionDigits:2});
 const rValue=n=>n==null?'Not available':rNum.format(n);
 const rPct=n=>n==null?'Not available':rNum.format(n)+'%';
 let researchData=null, researchRequest=0;
-function rNotice(message,error=false){rEl('research-notice').textContent=formatDateText(message);rEl('research-notice').classList.toggle('error',error);}
+function rNotice(message,error=false){rEl('research-notice').hidden=false;rEl('research-notice').textContent=formatDateText(message);rEl('research-notice').classList.toggle('error',error);}
 function rCell(row,value){const cell=document.createElement('td');cell.textContent=value;row.append(cell);return cell;}
 function rRow(id,values){const tr=document.createElement('tr');values.forEach(v=>rCell(tr,v));rEl(id).append(tr);return tr;}
 function rLink(label,url){const a=document.createElement('a');a.textContent=label;a.href=url;a.target='_blank';a.rel='noopener';return a;}
@@ -17,7 +17,6 @@ function renderResearch(data){
   const fetched=formatIstTimestamp(data.fetchedAt);
   rEl('research-provenance').textContent=`${data.symbol} · Source quote: ${formatDateText(data.asOf)||'not supplied'} · Retrieved ${fetched}`;
   rEl('research-source').href=data.source;
-  dataStatus('research-notice',data.source,data.fetchedAt,data.warnings?.join(' ')||`Source quote: ${formatDateText(data.asOf)||'date unavailable'}`,Boolean(data.warnings?.length||ageStale(data.fetchedAt)));
   rEl('research-cap').textContent=rValue(data.marketCap);
   rEl('research-basis').textContent=data.financialBasis+' financials · source snapshot';
   rEl('research-score').textContent=data.score.value==null?'Not available':data.score.value+' / 100';
@@ -45,13 +44,38 @@ function renderResearch(data){
   rEl('research-score-period').textContent=`ROCE and ROE use the source’s top ratios; growth uses 3-year annual CAGR. Debt / equity uses borrowings ÷ (equity capital + reserves), balance-sheet period: ${data.balancePeriod||'unavailable'}. Components are capped at their weights. Financials can cover different periods.`;
   rEl('research-score-rows').replaceChildren();
   for(const component of data.score.components)rRow('research-score-rows',[component.label,component.value==null?'Missing':rValue(component.value)+(component.label==='Debt / equity'?' ×':'%'),component.points==null?'Missing':`${rValue(component.points)} / ${component.weight}`,component.formula]);
-  rEl('research-deals').replaceChildren();rEl('research-deals-note').textContent='Load to check the latest NSE disclosed session. Earlier deals require the NSE history link.';
+  rEl('research-deals').replaceChildren();
+  rEl('research-deals-load').disabled = false;
+  rEl('research-deals-note').textContent = 'Load historical deals for the selected stock.';
+  rEl('research-deals-note').hidden = false;
+  resetDealStatus();
   rEl('research-calls').replaceChildren();
   for(const call of data.calls){const article=document.createElement('article');article.className='research-call';const heading=document.createElement('h3');heading.textContent=formatDateText(call.period);const links=document.createElement('div');links.className='research-actions';for(const [key,label] of [['transcript','Read transcript'],['summary','Screener AI summary'],['presentation','Presentation'],['recording','Recording']])if(call[key])links.append(rLink(label,call[key]));article.append(heading,links);rEl('research-calls').append(article);}
   if(!data.calls.length){const p=document.createElement('p');p.textContent='No public transcript or AI-summary links found in this company’s Concalls section.';p.className='research-padding';rEl('research-calls').append(p);}
-  rNotice(data.warnings?.length?data.warnings.join(' '):`Research loaded from Screener.${data.cached?' Saved research is refreshed after 10 minutes; manual refresh is limited to once a minute.':''}`,Boolean(data.warnings?.length));
+  const stale = Boolean(data.warnings?.length || ageStale(data.fetchedAt));
+  const message = data.warnings?.join(' ') || ('Research loaded from Screener.' +
+    (data.cached ? ' Saved research is refreshed after 10 minutes. Manual refresh is limited to once a minute.' : ''));
+  dataStatus('research-notice', data.source, data.fetchedAt,
+    'Source quote: ' + (formatDateText(data.asOf) || 'date unavailable'), stale);
+  const trigger = rEl('research-status-trigger');
+  if (trigger) {
+    rEl('research-status-summary').textContent = formatDateText(message);
+    trigger.dataset.coverage = stale ? 'incomplete' : 'complete';
+    const label = stale ? 'Saved research or source warning' : 'Research loaded successfully';
+    trigger.title = label;
+    trigger.setAttribute('aria-label', label + '. Open research data status.');
+    trigger.hidden = false;
+    rEl('research-notice').hidden = true;
+  } else {
+    rNotice(message, stale);
+  }
 }
 async function loadResearch(symbol,refresh=false){
+  const trigger = rEl('research-status-trigger');
+  if (trigger) {
+    rEl('research-status-details').hidePopover();
+    trigger.hidden = true;
+  }
   const id=++researchRequest;rEl('research-content').hidden=true;rEl('research-choices').replaceChildren();rEl('research-query').value=symbol;rEl('research-submit').disabled=true;rEl('research-refresh').disabled=true;rNotice('Reading Screener company data and sector benchmark…');
   try{const response=await fetch('/api/research?symbol='+encodeURIComponent(symbol)+(refresh?'&refresh=1':''));const data=await response.json();if(id!==researchRequest)return;if(!response.ok)throw Error(data.error||'Company research is unavailable.');renderResearch(data);}
   catch(error){if(id===researchRequest)rNotice(error.message,true);}
@@ -75,9 +99,71 @@ async function resolveResearch(event){
 function openResearch(symbol){const hash='#research/'+encodeURIComponent(symbol);if(location.hash===hash)loadResearch(symbol);else location.hash=hash;}
 rEl('research-form').addEventListener('submit',resolveResearch);
 rEl('research-refresh').addEventListener('click',()=>{if(researchData)loadResearch(researchData.symbol,true);});
+
+function resetDealStatus() {
+  const trigger = rEl('research-deals-status-trigger');
+  if (!trigger) return;
+  rEl('research-deals-status-details').hidePopover();
+  trigger.hidden = true;
+}
+
+function showDealStatus(message, complete, reports = []) {
+  const note = rEl('research-deals-note');
+  const trigger = rEl('research-deals-status-trigger');
+  note.textContent = message;
+  if (!trigger) return;
+  rEl('research-deals-status-summary').textContent = message;
+  const list = rEl('research-deals-status-reports');
+  list.replaceChildren(...reports.map(report => {
+    const item = document.createElement('li');
+    item.textContent = report;
+    return item;
+  }));
+  list.hidden = !reports.length;
+  trigger.dataset.coverage = complete ? 'complete' : 'incomplete';
+  const label = complete ? 'NSE deal reports loaded' : 'NSE deal reports need attention';
+  trigger.setAttribute('aria-label', label + '. Open update details.');
+  trigger.title = label;
+  trigger.hidden = false;
+  note.hidden = true;
+}
+
 rEl('research-deals-load').addEventListener('click',async()=>{
-  if(!researchData)return;const symbol=researchData.symbol;rEl('research-deals-load').disabled=true;rEl('research-deals-note').textContent='Checking the latest NSE deals snapshot…';
-  try{const response=await fetch('/api/research/deals?symbol='+encodeURIComponent(symbol));const data=await response.json();if(researchData.symbol!==symbol)return;if(!response.ok)throw Error(data.error||'Deals unavailable.');rEl('research-deals').replaceChildren();for(const row of data.rows)rRow('research-deals',[row.kind,formatDateText(row.date)||'Not supplied',row.participant||'Not supplied',row.side||'Not supplied',rValue(row.quantity),rValue(row.price)]);rEl('research-deals-note').textContent=[formatDateText(data.warning),data.asOf?'Session: '+formatDateText(data.asOf)+'.':'',data.available&&!data.rows.length?'No matching disclosures in this session.':'',data.note].filter(Boolean).join(' ');}
-  catch(error){rEl('research-deals-note').textContent=error.message;}finally{rEl('research-deals-load').disabled=false;}
+  if (!researchData) return;
+  const request = researchRequest;
+  const button = rEl('research-deals-load');
+  const note = rEl('research-deals-note');
+  button.disabled = true;
+  resetDealStatus();
+  note.hidden = false;
+  note.textContent = 'Checking NSE’s historical bulk and block reports…';
+  try {
+    const response = await fetch('/api/research/deals?symbol=' + encodeURIComponent(researchData.symbol));
+    const data = await response.json();
+    if (request !== researchRequest) return;
+    if (!response.ok || !data.coverage) throw Error(data.error || 'NSE deal history is unavailable.');
+    rEl('research-deals').replaceChildren();
+    for (const row of data.rows) {
+      rRow('research-deals', [row.kind,formatDateText(row.date),row.participant || 'Not supplied',
+        row.side || 'Not supplied',rValue(row.quantity),rValue(row.price)]);
+    }
+    const messages = [formatDateText(data.fromDate) + ' to ' + formatDateText(data.toDate)];
+    const coverage = Object.entries(data.coverage);
+    const complete = coverage.every(([, state]) => state === 'available');
+    if (data.rows.length) messages.push(rNum.format(data.rows.length) + ' matching disclosures');
+    else if (complete) messages.push('No matching disclosures in the NSE archive');
+    else if (coverage.some(([, state]) => state !== 'unavailable')) messages.push('No matches in the reports available');
+    const reports = coverage.map(([kind, state]) => {
+      if (state === 'unavailable') return kind + ' report unavailable.';
+      const retrieved = formatIstTimestamp(data.fetchedAt?.[kind]);
+      const status = state === 'saved' ? 'refresh failed. Showing saved data.' : 'report loaded.';
+      return kind + ' ' + status + ' Last retrieved ' + retrieved + '.';
+    });
+    showDealStatus(messages.join(' · '), complete, reports);
+  } catch (error) {
+    if (request === researchRequest) showDealStatus(error.message, false);
+  } finally {
+    if (request === researchRequest) button.disabled = false;
+  }
 });
 window.addEventListener('hashchange',researchRoute);researchRoute();

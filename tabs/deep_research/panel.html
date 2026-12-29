@@ -1,5 +1,13 @@
 <section id="deep-research-deck" hidden>
-  <header class="deck-toolbar"><div class="deck-heading"><h1>Deep Research</h1><button type="button" class="secondary info-trigger" aria-label="About Deep Research" popovertarget="deep-help">i</button></div></header>
+  <header class="deck-toolbar">
+    <div class="deck-heading"><h1>Deep Research</h1><button type="button" class="secondary info-trigger" aria-label="About Deep Research" popovertarget="deep-help">i</button></div>
+    <button id="deep-coverage-trigger" class="secondary info-trigger coverage-trigger" type="button" popovertarget="deep-coverage-details" data-coverage="pending" aria-label="Open NSE history details"></button>
+  </header>
+  <div id="deep-coverage-details" class="info-popover" popover role="dialog" aria-labelledby="deep-coverage-title">
+    <div class="info-popover-heading"><h2 id="deep-coverage-title">NSE history coverage</h2><button type="button" class="secondary info-trigger" aria-label="Close NSE history details" popovertarget="deep-coverage-details" popovertargetaction="hide" autofocus>&times;</button></div>
+    <p id="deep-session-summary" hidden></p>
+    <p id="deep-history-status">Checking saved NSE history…</p>
+  </div>
 <div id="deep-help" class="info-popover" popover role="dialog" aria-labelledby="deep-help-title">
   <div class="info-popover-heading"><h2 id="deep-help-title">About Deep Research</h2><button type="button" class="secondary info-trigger" aria-label="Close information" popovertarget="deep-help" popovertargetaction="hide" autofocus>&times;</button></div>
   <p>Compare advances and dips for up to five NSE stocks using saved daily closes.</p>
@@ -17,7 +25,6 @@
     <button id="deep-analyze" type="button" disabled>Refresh stock data</button>
   </section>
   <p id="deep-status" class="data-status" role="status" aria-live="polite">Select up to five stocks to begin.</p>
-  <p id="deep-history-status" class="data-status" role="status" aria-live="polite" hidden></p>
   <section id="deep-valuation" class="stock-search-panel" aria-labelledby="deep-value-title" hidden>
     <div class="deck-heading"><h2 id="deep-value-title">Peer valuation</h2>
       <button class="secondary info-trigger" aria-label="About peer valuation" popovertarget="deep-value-help">i</button>

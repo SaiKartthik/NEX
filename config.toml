@@ -35,6 +35,10 @@ csv_files = 400
 sqlite_days = 30
 sqlite_sessions = 365
 
+[stock_research]
+# Calendar days of NSE bulk and block deals, including today in India (1–365).
+deals_lookback_days = 365
+
 [deep_research]
 # Trailing calendar days for daily movement and the frequency chart (1–365).
 lookback_days = 365

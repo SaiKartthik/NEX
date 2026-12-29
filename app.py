@@ -312,7 +312,7 @@ class Handler(BaseHTTPRequestHandler):
                     heartbeat.join()
         elif path in ('/api/research', '/api/research/deals', '/api/deep-research/valuation',
                       '/api/deep-research/valuation-history'):
-            from tabs.stock_research.research import research, latest_deals, valid_symbol
+            from tabs.stock_research.research import research, valid_symbol
             params = parse_qs(urlsplit(self.path).query)
             try:
                 symbol = valid_symbol(params.get('symbol', [''])[0])
@@ -320,7 +320,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(400, {'error': str(error)})
             try:
                 if path.endswith('/deals'):
-                    return self.send(200, latest_deals(symbol))
+                    from tabs.stock_research.deals import historical_deals
+                    return self.send(200, historical_deals(symbol))
                 result = research(symbol, params.get('refresh') == ['1'])
                 if path.endswith('/valuation'):
                     from tabs.deep_research.valuation import peer_valuation

@@ -418,9 +418,38 @@
         observeAnalysisEntrance(bars);
         observeAnalysisEntrance(months);
 
-    el('status').textContent = formatDateText(data.start) + ' to ' + formatDateText(data.end) +
+    const summary = el('session-summary');
+    (summary || el('status')).textContent = formatDateText(data.start) + ' to ' + formatDateText(data.end) +
       ' · ' + data.savedSessions + ' NSE sessions saved · Latest saved session ' +
       (formatDateText(data.latestSavedSession) || 'unavailable');
+    if (summary) {
+      summary.hidden = false;
+      el('status').hidden = true;
+    }
+  }
+
+  let coverageRevision = 0;
+  function updateCoverage(status) {
+    coverageRevision++;
+    renderHistoryStatus(el('history-status'), status);
+    const trigger = el('coverage-trigger');
+    if (!trigger) return;
+    const state = !status || status.checking ? 'pending'
+      : status.complete && status.filesComplete !== false ? 'complete' : 'incomplete';
+    trigger.dataset.coverage = state;
+    const label = 'NSE history ' + state;
+    trigger.setAttribute('aria-label', label + '. Open history details.');
+    trigger.title = label;
+  }
+
+  async function checkCoverage() {
+    const revision = ++coverageRevision;
+    let status = null;
+    try {
+      const response = await fetch('/api/history/status', {cache:'no-store', signal:AbortSignal.timeout(10000)});
+      if (response.ok) status = await response.json();
+    } catch { /* The popover displays a pending status when the check is unavailable. */ }
+    if (revision === coverageRevision) updateCoverage(status);
   }
 
   let valuationRequest;
@@ -512,6 +541,8 @@
   }
 
   async function showStock(refresh = false) {
+    el('status').hidden = false;
+    if (el('session-summary')) el('session-summary').hidden = true;
     activeRequest?.abort();
     activeRequest = null;
     clearAnalysisEntrances(el('results'));
@@ -533,7 +564,7 @@
       const data = await response.json();
       if (activeRequest !== controller) return;
       if (!response.ok) throw Error(data.error);
-      renderHistoryStatus(el('history-status'), data.historyStatus);
+      updateCoverage(data.historyStatus);
       render(data);
     } catch {
       if (activeRequest !== controller) return;
@@ -589,7 +620,7 @@
     if (location.hash.split('/')[0] !== '#deep-research') return;
     const route = location.hash;
     const symbol = stockSymbolFromHash('deep-research');
-    loadHistoryStatus(el('history-status'));
+    checkCoverage();
     if (!slotsReady) {
       slotsRequest ??= loadSlots().finally(() => { slotsRequest = null; });
       await slotsRequest;
@@ -602,6 +633,8 @@
       activeRequest = null;
       clearAnalysisEntrances(el('results'));
       el('results').replaceChildren();
+      if (el('session-summary')) el('session-summary').hidden = true;
+      el('status').hidden = false;
       el('status').textContent = 'Choose ' + symbol + ' below to add it to a stock slot.';
       selection();
       el('query').value = symbol;

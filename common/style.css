@@ -182,6 +182,10 @@ header { display: flex; align-items: center; justify-content: space-between; fle
 header > span:first-child { color: var(--link); border-inline-start: 3px solid var(--nex-intelligence); padding-inline-start: 9px; }
 .pill { padding: 5px 10px; border: 1px solid var(--border); border-radius: 999px; background: var(--brand-soft); color: var(--link); font-weight: 650; letter-spacing: normal; }
 .deck-toolbar { min-height: 42px; margin-block-end: 14px; }
+.coverage-trigger { flex:none; display:grid; place-items:center; }
+.coverage-trigger::before { content:''; width:12px; height:12px; border-radius:50%; background:var(--down-text); }
+.coverage-trigger[data-coverage="complete"]::before { background:var(--up-text); }
+.coverage-trigger[data-coverage="pending"]::before { background:var(--text-muted); }
 .deck-heading, .section-heading-info { display: flex; align-items: center; gap: 8px; }
 .deck-heading h1 {
   margin: 0;

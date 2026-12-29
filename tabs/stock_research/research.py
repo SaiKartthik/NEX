@@ -1,5 +1,4 @@
 """Public Screener company research with explicit provenance and a transparent score."""
-import json
 import math
 import re
 import sys
@@ -223,35 +222,3 @@ def research(symbol, refresh=False):
             if cached:
                 return dict(cached, cached=True, warnings=[f'Screener refresh failed ({type(error).__name__}). Showing saved research from {cached["fetchedAt"]}.'])
             raise ValueError('Screener research is unavailable for this symbol. Check its Screener page or retry later.') from error
-
-
-def latest_deals(symbol):
-    symbol = valid_symbol(symbol)
-    path = ROOT / 'data/nse-deals.json'
-    warning = None
-    with LOCK:
-        payload = None
-        try:
-            saved, modified = read_json_cache(path)
-            if time.time() - modified < 300:
-                payload = saved
-        except (OSError, ValueError):
-            saved = None
-        if payload is None:
-            try:
-                with urlopen(Request('https://www.nseindia.com/api/snapshot-capital-market-largedeal', headers={'Accept':'application/json', 'User-Agent':'NSE-Research-Local/1.0'}), timeout=15) as response:
-                    payload = json.load(response)
-                if not isinstance(payload, dict) or not isinstance(payload.get('BULK_DEALS_DATA'), list):
-                    raise ValueError('Unexpected NSE deals format')
-                write_json_cache(path, payload)
-            except (OSError, ValueError):
-                payload = saved
-                warning = 'NSE deals feed unavailable.' + (' Showing saved session from the last successful retrieval.' if saved else '')
-    rows = []
-    for kind, key in [('Bulk', 'BULK_DEALS_DATA'), ('Block', 'BLOCK_DEALS_DATA')]:
-        for row in (payload or {}).get(key, []):
-            if str(row.get('symbol','')).upper() == symbol:
-                rows.append(dict(kind=kind, date=row.get('date'), participant=row.get('clientName'), side=row.get('buySell'), quantity=numeric(row.get('qty')), price=numeric(row.get('watp'))))
-    return dict(rows=rows, asOf=(payload or {}).get('as_on_date'), available=payload is not None, warning=warning,
-                source='https://www.nseindia.in/report-detail/display-bulk-and-block-deals',
-                note='Supplementary NSE source: latest disclosed session only, not a historical search. No matching rows does not rule out deals on other dates.')
