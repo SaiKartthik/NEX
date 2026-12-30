@@ -1,2 +1,22 @@
 .ipo-tabs{margin:0 25px}.ipo-table td,.ipo-table th{text-align:left}.ipo-table td:first-child,.ipo-table th:first-child{width:auto;text-align:left;color:inherit}.ipo-table td{font-size:14px}.ipo-table .symbol{white-space:normal;min-width:160px;display:block}#ipo-empty{text-align:center;padding:35px}#ipo-import-panel{margin-top:18px}#ipo-import-panel summary{cursor:pointer;font-size:15px;font-weight:600}#ipo-import-panel p{margin-top:15px}@media(max-width:760px){.ipo-tabs{gap:20px}}
 .ipo-current { color: var(--link); font-weight: 650; }
+.ipo-actions { display:flex; align-items:center; flex-wrap:wrap; gap:8px 12px; }
+.ipo-tabs button span { display:inline-block; min-width:1.5em; margin-inline-start:4px; padding:1px 5px; border-radius:4px; background:var(--surface-soft); font-variant-numeric:tabular-nums; }
+#ipo-deck .ipo-table .ipo-company { border:0; padding:0; min-width:0; min-height:0; background:none; color:var(--link); text-align:left; text-decoration:underline; text-underline-offset:3px; }
+.ipo-table .column-filters input { min-width:0; width:100%; }
+.ipo-table { min-width:740px; }
+.ipo-investor { margin-top:16px; scroll-margin-block-start:12px; }
+.ipo-detail-header { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; margin-bottom:16px; }
+.ipo-detail-header p { margin:0 0 4px; color:var(--text-secondary); font-size:.82rem; }
+.ipo-detail-header button { flex:none; }
+.ipo-metrics, .ipo-checklist { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,175px),1fr)); gap:8px; margin:12px 0; }
+.ipo-metrics div, .ipo-checklist div { border:1px solid var(--border); border-radius:8px; padding:10px; min-width:0; overflow-wrap:anywhere; }
+.ipo-metrics div { background:var(--surface-soft); }
+.ipo-metrics dt, .ipo-checklist dd, #ipo-offer-status { font-size:.81rem; color:var(--text-secondary); }
+.ipo-metrics dd, .ipo-checklist dd { margin:5px 0 0; }
+.ipo-metrics dd { font-weight:650; font-variant-numeric:tabular-nums; }
+.ipo-checklist dt { font-weight:650; }
+.ipo-filing-links { margin-block:12px 18px; }
+#ipo-financial-review { margin-block-start:16px; padding-block-start:12px; border-top:1px solid var(--border); }
+#ipo-financial-review summary { font-weight:650; }
+#ipo-deck .ipo-financial-form { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,175px),1fr)); }

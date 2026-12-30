@@ -110,9 +110,22 @@
   });
   const formatMonth = month => monthFormat.format(new Date(month + '-01T00:00:00Z'));
 
+  function analysisHeading(title, help) {
+    const heading = node('div', null, 'section-heading-info');
+    heading.append(node('h3', title));
+    if (el(help)) {
+      const button = node('button', 'i', 'secondary info-trigger');
+      button.type = 'button';
+      button.setAttribute('aria-label', 'About ' + title.toLowerCase());
+      button.setAttribute('popovertarget', 'deep-' + help);
+      heading.append(button);
+    }
+    return heading;
+  }
+
   function monthlyReturns(returns, timeline) {
     const section = node('section', null, 'deep-monthly');
-    section.append(node('h3', 'Monthly returns'));
+    section.append(analysisHeading('Monthly returns', 'monthly-help'));
     const returnsByMonth = new Map(returns.map(row => [row.month, row]));
     const scale = Math.max(1, ...returns.map(row => Math.abs(row.changePercent ?? 0)));
 
@@ -135,10 +148,9 @@
         styleReturn(tile, summary);
         overview.append(tile);
       }
-      section.append(overview, node('p', 'Returns compare the last saved close of each month with the previous month. MTD means month to date.'));
+      section.append(overview);
     }
-    section.append(node('h4', 'Daily movements by month'),
-      node('p', 'Each square shows one saved session’s movement and close.'));
+    section.append(node('h4', 'Daily movements by month'));
     const months = new Map();
     for (const row of returns) months.set(row.month, []);
     for (const day of timeline) {
@@ -186,7 +198,7 @@
 
   function returnDistribution(timeline) {
     const section = node('section', null, 'deep-distribution');
-    section.append(node('h3', 'Daily percentage changes'));
+    section.append(analysisHeading('Daily percentage changes', 'distribution-help'));
     const days = timeline.filter(day => Number.isFinite(day.changePercent))
       .sort((a, b) => a.changePercent - b.changePercent);
     if (!days.length) {
@@ -213,7 +225,7 @@
     const describe = day => formatPercent(day.changePercent) + ' on ' + formatDateText(day.date);
     section.append(node('p', 'Largest rise: ' + (maximum > 0 ? describe(highest) : 'None') +
       ' · Largest dip: ' + (minimum < 0 ? describe(lowest) : 'None')));
-    section.append(node('p', days.length + ' comparable sessions. Changes use the previous saved NSE session’s close.'));
+    section.append(node('p', days.length + ' comparable sessions'));
     section.append(node('p', 'Median daily move: ' + formatPercent(median) +
       ' · Middle 50% of days: ' + formatPercent(q1) + ' to ' + formatPercent(q3)));
 
@@ -366,9 +378,7 @@
       addTableFilters(table, ['text', 'min']);
       exact.append(node('summary', 'View exact intervals and counts'), scroll);
       const sizing = flatOnly ? 'All comparable closes were unchanged.'
-        : 'Bin width: ' + Number(width.toFixed(digits)) + ' percentage points.' +
-          (automatic ? (suggestedWidth > 0 ? ' The automatic count uses the middle 50% spread and number of sessions.'
-            : ' With zero middle spread, the automatic count uses the number of sessions.') : '');
+        : 'Bin width: ' + Number(width.toFixed(digits)) + ' percentage points.';
       clearAnalysisEntrances(distribution);
       distribution.replaceChildren(histogram, legend, node('p', sizing), exact);
       observeAnalysisEntrance(histogram);
@@ -434,8 +444,7 @@
     renderHistoryStatus(el('history-status'), status);
     const trigger = el('coverage-trigger');
     if (!trigger) return;
-    const state = !status || status.checking ? 'pending'
-      : status.complete && status.filesComplete !== false ? 'complete' : 'incomplete';
+    const state = historyCoverageState(status);
     trigger.dataset.coverage = state;
     const label = 'NSE history ' + state;
     trigger.setAttribute('aria-label', label + '. Open history details.');
@@ -444,11 +453,7 @@
 
   async function checkCoverage() {
     const revision = ++coverageRevision;
-    let status = null;
-    try {
-      const response = await fetch('/api/history/status', {cache:'no-store', signal:AbortSignal.timeout(10000)});
-      if (response.ok) status = await response.json();
-    } catch { /* The popover displays a pending status when the check is unavailable. */ }
+    const status = await fetchHistoryStatus();
     if (revision === coverageRevision) updateCoverage(status);
   }
 
@@ -541,6 +546,8 @@
   }
 
   async function showStock(refresh = false) {
+    el('monthly-help')?.hidePopover();
+    el('distribution-help')?.hidePopover();
     el('status').hidden = false;
     if (el('session-summary')) el('session-summary').hidden = true;
     activeRequest?.abort();

@@ -20,7 +20,7 @@ from common.paths import ROOT
 from common.json_cache import prune_json_cache
 from tabs.market_leaders import market
 
-PANELS = ('market_leaders', 'opportunities', 'stock_show', 'stock_research', 'deep_research', 'chart', 'sector_news', 'ipo_calendar')
+PANELS = ('market_leaders', 'opportunities', 'stock_show', 'stock_research', 'deep_research', 'chart', 'ipo_calendar')
 JAVASCRIPT = 'application/javascript; charset=utf-8'
 CSS = 'text/css; charset=utf-8'
 ASSETS = {
@@ -61,7 +61,13 @@ def render_dashboard():
     # Ship the shared layout with the HTML so it does not need a blocking stylesheet request.
     styles = (ROOT / 'common/style.css').read_text(encoding='utf-8')
     styles += '\n' + (ROOT / 'tabs/market_leaders/style.css').read_text(encoding='utf-8')
-    panels = [(ROOT / 'tabs' / name / 'panel.html').read_text(encoding='utf-8') for name in PANELS]
+    def panel(name):
+        return (ROOT / 'tabs' / name / 'panel.html').read_text(encoding='utf-8')
+
+    workspace = (ROOT / 'tabs/opportunities/workspace.html').read_text(encoding='utf-8')
+    workspace = workspace.replace('<!-- NEX_OPPORTUNITIES_VIEWS -->',
+                                  '\n'.join((panel('opportunities'), panel('sector_news'))))
+    panels = [workspace if name == 'opportunities' else panel(name) for name in PANELS]
     return shell.replace('<!-- NEX_STYLES -->', '<style>\n' + styles + '\n</style>').replace(
         '<!-- NEX_TABS -->', '\n'.join(panels)).encode('utf-8')
 
@@ -140,7 +146,13 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = self.path.split('?')[0]
-        if path == '/api/stock-show/status':
+        if path == '/api/stock-show/flows':
+            from tabs.stock_show.flows import snapshot
+            try:
+                self.send(200, snapshot())
+            except (OSError, sqlite3.Error):
+                self.send(503, {'error': 'Saved institutional flows are temporarily unavailable.'})
+        elif path == '/api/stock-show/status':
             from tabs.stock_show.history import index_progress
             try:
                 self.send(200, index_progress())
@@ -207,18 +219,31 @@ class Handler(BaseHTTPRequestHandler):
                 self.send(200, {'setupRequired': True,
                                 'message': 'News engine packages are missing. Install them with python -m pip install -r requirements.txt, then restart NEX.'})
         elif path == '/api/chart':
-            from tabs.chart.chart_data import candles
+            from tabs.chart.chart_data import aggregate, candles
+            from tabs.chart.index_data import index_history, index_key
             from tabs.chart.studies import chart_studies
             params = parse_qs(urlsplit(self.path).query)
             try:
                 symbol = params.get('symbol', [''])[0].strip().upper()
                 timeframe = params.get('timeframe', ['day'])[0]
-                rows = candles(symbol, timeframe)
-                self.send(200, {'symbol': symbol, 'timeframe': timeframe,
+                if timeframe not in ('day', 'week', 'month'):
+                    raise ValueError('Timeframe must be day, week, or month.')
+                key = index_key(symbol)
+                label, stale = symbol, False
+                source = 'NSE daily Bhavcopy'
+                if key:
+                    label, daily, stale = index_history(key)
+                    rows = aggregate(daily, timeframe)
+                    source = 'NSE historical index data'
+                else:
+                    rows = candles(symbol, timeframe)
+                self.send(200, {'symbol': key or symbol, 'label': label, 'timeframe': timeframe,
                                 'candles': rows, **chart_studies(rows, timeframe),
-                                'source': 'NSE daily Bhavcopy', 'delayed': True})
+                                'source': source, 'isIndex': bool(key), 'stale': stale, 'delayed': True})
             except ValueError as error:
                 self.send(400, {'error': str(error)})
+            except OSError as error:
+                self.send(503, {'error': str(error)})
         elif path == '/api/opportunities/settings':
             from tabs.opportunities.opportunities import opportunity_settings
             self.send(200, opportunity_settings())
@@ -328,6 +353,13 @@ class Handler(BaseHTTPRequestHandler):
         elif path == '/api/ipos':
             from tabs.ipo_calendar.ipo import get_ipos
             self.send(200, {k: v for k, v in get_ipos().items() if not k.startswith('_')})
+        elif path == '/api/ipos/offer':
+            from tabs.ipo_calendar.ipo import offer_terms
+            params = parse_qs(urlsplit(self.path).query)
+            try:
+                self.send(200, offer_terms(*(params.get(key, [''])[0] for key in ('symbol', 'start', 'end'))))
+            except ValueError as error:
+                self.send(400, {'error': str(error)})
         elif path == '/api/stocks/search':
             query = parse_qs(urlsplit(self.path).query).get('q', [''])[0]
             if not 2 <= len(query.strip()) <= 80:
@@ -338,6 +370,13 @@ class Handler(BaseHTTPRequestHandler):
                 self.send(502, {'error': str(error)})
         elif path == '/api/index-quotes':
             self.send(200, market.index_quotes())
+        elif path == '/api/market-snapshots':
+            from common.nse_updates import SNAPSHOT_SECONDS, in_snapshot_window
+            from datetime import datetime
+            from tabs.opportunities.opportunities import IST
+            active = in_snapshot_window(datetime.now(IST))
+            data = market.saved_market_snapshots(SNAPSHOT_SECONDS * 3 if active else float('inf'))
+            self.send(200, {**data, 'refreshSeconds': SNAPSHOT_SECONDS})
         elif path == '/api/market-caps':
             report = market.market_caps()
             self.send(200, {'asOf': report['asOf'], 'values': report['values']})
@@ -374,7 +413,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(404, {'error': 'Not found'})
         try:
             origin = self.headers.get('Origin')
-            if origin and origin != 'http://' + self.headers.get('Host', ''):
+            host = self.headers.get('Host', '')
+            if origin and origin not in (f'http://{host}', f'https://{host}'):
                 return self.send(403, {'error': 'Cross-origin request rejected'})
             length = int(self.headers.get('Content-Length', 0))
             limit = 2_000_000
@@ -428,9 +468,8 @@ if __name__ == '__main__':
     parser.add_argument('--host', default='127.0.0.1', help='Bind address (default: 127.0.0.1)')
     args = parser.parse_args()
     dashboard_response()
-    from tabs.opportunities.opportunities import prune_csv_cache, prune_sqlite_history
+    from tabs.opportunities.opportunities import prune_csv_cache
     prune_csv_cache()
-    prune_sqlite_history()
     try:
         server = LocalServer((args.host, args.port), Handler)
     except OSError as error:
@@ -442,12 +481,20 @@ if __name__ == '__main__':
     if args.host in ('0.0.0.0', ''):
         print(f'Other devices can connect using this device’s local IP address on port {args.port}.', flush=True)
     from common import history_status
+    from common import nse_updates
+    from tabs.stock_show import flows
     history_stop = threading.Event()
     try:
         prune_json_cache()
         history_status.initialize()
         threading.Thread(target=history_status.run, args=(history_stop,), daemon=True,
                          name='nse-history-worker').start()
+        threading.Thread(target=flows.run, args=(history_stop,), daemon=True,
+                         name='nse-institutional-flows').start()
+        threading.Thread(target=nse_updates.run_snapshots, args=(history_stop,), daemon=True,
+                         name='nse-market-snapshots').start()
+        threading.Thread(target=nse_updates.run_reports, args=(history_stop,), daemon=True,
+                         name='nse-market-reports').start()
         server.serve_forever()
     except KeyboardInterrupt:
         pass

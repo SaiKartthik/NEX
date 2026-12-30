@@ -2,7 +2,9 @@
 import csv
 import math
 import re
-from datetime import date
+import sqlite3
+from contextlib import closing
+from datetime import date, datetime
 
 from tabs.opportunities.opportunities import CSV_DIR
 
@@ -10,10 +12,12 @@ from tabs.opportunities.opportunities import CSV_DIR
 def candles(symbol, timeframe='day'):
     if not re.fullmatch(r'[A-Z0-9][A-Z0-9&.\-]{0,29}', symbol):
         raise ValueError('Enter a valid NSE symbol.')
-    if timeframe not in ('day', 'week', 'month'):
-        raise ValueError('Timeframe must be day, week, or month.')
-    daily = []
-    for path in sorted(CSV_DIR.glob('BhavCopy_NSE_CM_0_0_0_*_F_0000.csv')):
+    paths = sorted(CSV_DIR.glob('BhavCopy_NSE_CM_0_0_0_*_F_0000.csv'))
+    indexed, indexed_days = indexed_candles(symbol, paths)
+    daily = indexed
+    for path in paths:
+        if path.name in indexed_days:
+            continue
         try:
             with path.open(encoding='utf-8-sig', newline='') as handle:
                 for row in csv.DictReader(handle):
@@ -28,7 +32,43 @@ def candles(symbol, timeframe='day'):
                     break
         except (OSError, ValueError, KeyError, csv.Error):
             continue
-    daily.sort(key=lambda row: row['time'])
+    return aggregate({row['time']: row for row in daily}.values(), timeframe)
+
+
+def indexed_candles(symbol, paths):
+    """Reuse verified Stock Show rows and fall back to CSV for changed reports."""
+    from tabs.stock_show.history import DB
+
+    if not DB.is_file():
+        return [], set()
+    try:
+        with closing(sqlite3.connect(DB.resolve().as_uri() + '?mode=ro', uri=True, timeout=2)) as db:
+            db.execute('BEGIN')
+            fingerprints = dict(db.execute('SELECT day, fingerprint FROM reports'))
+            verified = {}
+            for path in paths:
+                try:
+                    day = datetime.strptime(path.name.split('_')[6], '%Y%m%d').date().isoformat()
+                    stat = path.stat()
+                    fingerprint = f'{path}:{stat.st_size}:{stat.st_mtime_ns}'
+                except (OSError, ValueError, IndexError):
+                    continue
+                if fingerprints.get(day) == fingerprint:
+                    verified[day] = path.name
+            rows = db.execute('SELECT day, open, high, low, close, volume FROM daily '
+                              'WHERE symbol = ? AND open IS NOT NULL ORDER BY day', (symbol,))
+            candles = [dict(zip(('time', 'open', 'high', 'low', 'close', 'volume'), row))
+                       for row in rows]
+            return candles, set(verified.values())
+    except sqlite3.Error:
+        return [], set()
+
+
+def aggregate(daily, timeframe):
+    """Group dated daily bars without filling holidays or missing sessions."""
+    if timeframe not in ('day', 'week', 'month'):
+        raise ValueError('Timeframe must be day, week, or month.')
+    daily = sorted(daily, key=lambda row: row['time'])
     if timeframe == 'day':
         return daily
     grouped = []

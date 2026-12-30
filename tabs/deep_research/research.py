@@ -1,4 +1,4 @@
-"""Summarize saved EQ closes over the trailing calendar year."""
+"""Summarize saved EQ closes over the configured calendar-year window."""
 import math
 import re
 import sqlite3
@@ -22,8 +22,9 @@ def display_settings():
     sizing = CONFIG.get('deep_research', {}).get('default_interval_sizing', 'manual')
     if sizing not in ('manual', 'auto'):
         raise ValueError('config.toml: deep_research.default_interval_sizing must be "manual" or "auto".')
+    start, end, _ = history_period()
     return {
-        'lookbackDays': research_setting('lookback_days', 365, 1, 365),
+        'lookbackDays': (end - start).days + 1,
         'defaultIntervalSizing': sizing,
         'defaultIntervals': research_setting('default_daily_change_intervals', 5, 2, 50),
     }
@@ -32,10 +33,11 @@ def display_settings():
 def history_period():
     """Return the daily window and month starts, including the monthly baseline."""
     end = datetime.now(opportunities.IST).date()
-    start = end - timedelta(days=research_setting('lookback_days', 365, 1, 365) - 1)
+    years = research_setting('lookback_years', 5, 1, 5)
+    start = end.replace(year=end.year - years, day=28 if end.month == 2 and end.day == 29 else end.day)
     month = end.replace(day=1)
     month_starts = [month]
-    for _ in range(research_setting('monthly_return_months', 12, 1, 12)):
+    for _ in range(research_setting('monthly_return_months', 60, 1, 60)):
         month = (month - timedelta(days=1)).replace(day=1)
         month_starts.append(month)
     return start, end, list(reversed(month_starts))

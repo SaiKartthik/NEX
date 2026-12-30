@@ -15,10 +15,10 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 from common.config import CONFIG
-from common.paths import DATA, ROOT
+from common.equity_store import DB, SCHEMA
+from common.paths import DATA, REPORTS
 
-DB = DATA / 'market-history.sqlite3'
-CSV_DIR = ROOT / 'Database'
+CSV_DIR = REPORTS
 SOURCE = 'https://www.nseindia.com/all-reports'
 ARCHIVE = 'https://nsearchives.nseindia.com/content/cm/'
 IST = timezone(timedelta(hours=5, minutes=30))
@@ -28,17 +28,10 @@ SESSIONS = SETTINGS['default_trading_days']
 MAX_ANALYSIS_SESSIONS = SETTINGS['max_trading_days']
 CSV_RETENTION_SECONDS = RETENTION['csv_days'] * 24 * 60 * 60
 MAX_CSV_FILES = RETENTION['csv_files']
-MAX_SQLITE_SESSIONS = RETENTION['sqlite_sessions']
 DEFAULT_MARKET_CAP = SETTINGS['default_market_cap_crore']
 CSV_NAME = re.compile(r'BhavCopy_NSE_CM_0_0_0_\d{8}_F_0000\.csv\Z')
 # Remember missing archives briefly so holidays do not trigger repeated downloads.
 MISSING_ARCHIVES = {}
-SCHEMA = '''CREATE TABLE IF NOT EXISTS prices (
-    date TEXT NOT NULL, symbol TEXT NOT NULL, series TEXT NOT NULL,
-    close REAL NOT NULL, volume REAL, turnover REAL, imported_at TEXT NOT NULL,
-    PRIMARY KEY (date, symbol, series))'''
-
-
 def prune_csv_cache(now=None, *, preferred_files=()):
     """Remove expired NSE CSVs and apply the configured file limit.
 
@@ -69,36 +62,20 @@ def prune_csv_cache(now=None, *, preferred_files=()):
     return min(len(files), MAX_CSV_FILES)
 
 
-def prune_sqlite_history(now=None, *, compact=True):
-    """Apply the configured age and session limits to imported prices."""
+def prune_sqlite_history(now=None):
+    """Expire equity history by trading date, with room for the analysis baseline."""
     if not DB.exists():
         return 0
-    now = now or datetime.now(timezone.utc)
-    cutoff = (now - timedelta(days=RETENTION['sqlite_days'])).isoformat()
-    with closing(sqlite3.connect(DB, timeout=15)) as connection:
-        connection.execute(SCHEMA)
-        with connection:
-            connection.execute('BEGIN IMMEDIATE')
-            before = connection.total_changes
-            connection.execute("""
-                DELETE FROM prices WHERE date IN (
-                    SELECT date FROM prices GROUP BY date
-                    HAVING MAX(julianday(imported_at)) IS NULL
-                       OR MAX(julianday(imported_at)) <= julianday(?)
-                )
-            """, (cutoff,))
-            connection.execute("""
-                DELETE FROM prices WHERE date IN (
-                    SELECT date FROM prices GROUP BY date
-                    ORDER BY MAX(julianday(imported_at)) DESC, date DESC
-                    LIMIT -1 OFFSET ?
-                )
-            """, (MAX_SQLITE_SESSIONS,))
-            removed = connection.total_changes - before
-        # Runtime requests can reuse freed pages. Full compaction can wait for startup.
-        if removed and compact:
-            connection.execute('VACUUM')
-        return removed
+    now = now or datetime.now(IST)
+    cutoff = historical_start(now.date()) - timedelta(days=45)
+    with closing(sqlite3.connect(DB, timeout=15)) as connection, connection:
+        connection.execute('DELETE FROM reports WHERE day < ?', (cutoff.isoformat(),))
+        return connection.execute('DELETE FROM daily WHERE day < ?', (cutoff.isoformat(),)).rowcount
+
+
+def historical_start(end):
+    """Return the calendar date five years before the supplied session."""
+    return end.replace(year=end.year - 5, day=28 if end.month == 2 and end.day == 29 else end.day)
 
 
 def field(row, *names):
@@ -170,7 +147,6 @@ def import_csv(text, trading_date, *, replace=True, db=None):
     if not {'symbol', 'tckrsymb'}.intersection(reader.fieldnames):
         raise ValueError('Expected an NSE daily equity CSV with SYMBOL or TckrSymb and a closing price.')
     trading_date = day.isoformat()
-    imported_at = datetime.now(timezone.utc).isoformat()
     rows = []
     for raw in reader:
         symbol = field(raw, 'SYMBOL', 'TckrSymb').upper()
@@ -189,23 +165,36 @@ def import_csv(text, trading_date, *, replace=True, db=None):
                     pass
             if parsed is None or parsed != day:
                 raise ValueError('CSV trading date does not match the selected date.')
-        rows.append((trading_date, symbol, series, close,
-                     number(field(raw, 'TOTTRDQTY', 'TtlTradgVol')),
-                     number(field(raw, 'TOTTRDVAL', 'TtlTrfVal')),
-                     imported_at))
+        opening, high, low = (number(field(raw, legacy, modern))
+                              for legacy, modern in [('OPEN', 'OpnPric'), ('HIGH', 'HghPric'), ('LOW', 'LwPric')])
+        volume = number(field(raw, 'TOTTRDQTY', 'TtlTradgVol'))
+        if (None in (opening, high, low, volume) or low <= 0
+                or not low <= min(opening, close) <= max(opening, close) <= high):
+            opening = high = low = None
+        rows.append((trading_date, symbol, field(raw, 'FinInstrmNm') or symbol, field(raw, 'ISIN'),
+                     opening, high, low, close, number(field(raw, 'PREVCLOSE', 'PrvsClsgPric')),
+                     volume, number(field(raw, 'TOTTRDVAL', 'TtlTrfVal'))))
     if not rows:
         raise ValueError('No EQ stocks with valid closing prices were found.')
+    has_candles = any(row[4] is not None for row in rows)
     db.parent.mkdir(exist_ok=True)
     with closing(sqlite3.connect(db)) as connection:
         with connection:
-            connection.execute(SCHEMA)
+            connection.executescript(SCHEMA)
             # Acquire the write lock before checking for a simultaneous manual import.
             connection.execute('BEGIN IMMEDIATE')
             if replace:
-                connection.execute('DELETE FROM prices WHERE date = ?', (trading_date,))
+                connection.execute('DELETE FROM daily WHERE day = ?', (trading_date,))
+                connection.execute('DELETE FROM reports WHERE day = ?', (trading_date,))
+            elif has_candles:
+                if connection.execute('SELECT 1 FROM reports WHERE day = ?', (trading_date,)).fetchone():
+                    return {'date': trading_date, 'stocks': 0, 'source': SOURCE}
             elif connection.execute('SELECT 1 FROM prices WHERE date = ? LIMIT 1', (trading_date,)).fetchone():
                 return {'date': trading_date, 'stocks': 0, 'source': SOURCE}
-            connection.executemany('INSERT OR REPLACE INTO prices VALUES (?,?,?,?,?,?,?)', rows)
+            connection.executemany('INSERT OR REPLACE INTO daily VALUES (?,?,?,?,?,?,?,?,?,?,?)', rows)
+            if has_candles:
+                stamp = 'imported:' + datetime.now(timezone.utc).isoformat()
+                connection.execute('INSERT OR IGNORE INTO reports VALUES (?, ?)', (trading_date, stamp))
     return {'date': trading_date, 'stocks': len(rows), 'source': SOURCE}
 
 
@@ -221,8 +210,15 @@ def download_day(day, *, allow_network=True, on_download=None):
         return None
     if on_download:
         on_download()
+    legacy_format = day < date(2024, 7, 8)
+    if legacy_format:
+        month = day.strftime('%b').upper()
+        name = f'cm{day.day:02}{month}{day.year}bhav.csv'
+        url = f'https://nsearchives.nseindia.com/content/historical/EQUITIES/{day.year}/{month}/{name}.zip'
+    else:
+        url = ARCHIVE + name + '.zip'
     try:
-        request = Request(ARCHIVE + name + '.zip', headers={'User-Agent': 'Mozilla/5.0', 'Accept': 'application/zip'})
+        request = Request(url, headers={'User-Agent': 'Mozilla/5.0', 'Accept': 'application/zip'})
         with urlopen(request, timeout=8) as response:
             content = response.read(4_000_001)
     except HTTPError as error:
@@ -259,13 +255,14 @@ def fetch_and_index_day(day, db, destination, deadline, on_progress, available, 
     text = download_day(day, allow_network=time.monotonic() < deadline, on_download=report_download)
     if text is None:
         if downloaded:
-            ttl = 900 if day >= datetime.now(IST).date() - timedelta(days=1) else 86400
+            recent_retry = max(300, int(CONFIG.get('nse_updates', {}).get('daily_report_seconds', 300)))
+            ttl = recent_retry if day >= datetime.now(IST).date() - timedelta(days=1) else 86400
             MISSING_ARCHIVES[day] = time.monotonic() + ttl
             if len(MISSING_ARCHIVES) > 512:
                 del MISSING_ARCHIVES[next(iter(MISSING_ARCHIVES))]
         return False, False
     import_csv(text, day.isoformat(), replace=False, db=db)
-    if not destination.is_file():
+    if destination.name in preferred_files and not destination.is_file():
         temp_path = None
         try:
             with NamedTemporaryFile(mode='w', encoding='utf-8', newline='', dir=CSV_DIR, delete=False) as file:
@@ -294,8 +291,9 @@ def sync_history(cutoff, sessions, *, start=None, on_progress=None, db=None, all
     existing = set()
     if db.exists():
         with closing(sqlite3.connect(db)) as connection:
-            connection.execute(SCHEMA)
-            existing = {row[0] for row in connection.execute('SELECT DISTINCT date FROM prices')}
+            connection.executescript(SCHEMA)
+            query = 'SELECT day FROM reports' if scheduled_days is not None else 'SELECT DISTINCT date FROM prices'
+            existing = {row[0] for row in connection.execute(query)}
 
     deadline = time.monotonic() + SETTINGS['download_budget_seconds']
     available = 0

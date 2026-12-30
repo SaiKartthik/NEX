@@ -11,6 +11,18 @@ from tabs.ipo_calendar import ipo
 
 
 class IpoTests(unittest.TestCase):
+    def test_asba_market_lot_and_minimum_bid_are_separate(self):
+        fields = [''] * 37
+        for index, value in {0:'Issues', 2:'SAMPLE', 7:'3,200', 8:'1600',
+                             13:'28-12-2026 10:00:00', 14:'30-12-2026 17:00:00', 36:'IPO'}.items():
+            fields[index] = value
+        report = '0||1~' + '|'.join(fields) + '~'
+        self.assertEqual(ipo.parse_asba_issues(report), {
+            ('SAMPLE', '2026-12-28', '2026-12-30'): {'minimumShares':3200, 'marketLot':1600},
+        })
+        self.assertEqual(ipo.bid_multiple('Total', '1.25'), 1.25)
+        self.assertIsNone(ipo.bid_multiple('Retail', '1.25'))
+
     def test_date_boundaries_deduplication_and_closed_issue_exclusion(self):
         rows = ipo.normalize([
             {'companyName': 'Current', 'issueStartDate': '24-Dec-2026', 'issueEndDate': '26-Dec-2026'},

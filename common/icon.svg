@@ -1,7 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-labelledby="title">
-  <title>NEX Midnight Horizon</title>
-  <rect width="128" height="128" rx="28" fill="#101827"/>
-  <rect x="3" y="3" width="122" height="122" rx="25" fill="none" stroke="#65543D" stroke-width="1.5"/>
-  <path fill="#D7AE72" fill-rule="evenodd" d="M26 66a38 38 0 0 1 76 0zM64 36l5 21 20-2-25 10-25-10 20 2z"/>
-  <path d="M22 76h84M34 87h60M47 98h34" fill="none" stroke="#F7ECD7" stroke-width="4" stroke-linecap="round"/>
+  <title>NEX Horizon</title>
+  <rect width="128" height="128" rx="26" fill="#101827"/>
+  <path d="M27 66a37 37 0 0 1 74 0z" fill="#D7AE72"/>
+  <path d="M64 34l7 21 17 11H40l17-11z" fill="#101827"/>
+  <path d="M64 40v26h15l-12-9z" fill="#F7ECD7"/>
+  <path d="M28 76h72M40 87h48M52 98h24" fill="none" stroke="#F7ECD7" stroke-width="5" stroke-linecap="round"/>
 </svg>

@@ -155,6 +155,11 @@ rEl('research-deals-load').addEventListener('click',async()=>{
     else if (coverage.some(([, state]) => state !== 'unavailable')) messages.push('No matches in the reports available');
     const reports = coverage.map(([kind, state]) => {
       if (state === 'unavailable') return kind + ' report unavailable.';
+      if (state === 'partial') {
+        const gaps = data.periods[kind].filter(period => period.state !== 'available')
+          .map(period => formatDateText(period.from) + ' to ' + formatDateText(period.to));
+        return kind + ' coverage incomplete for ' + gaps.join(', ') + '.';
+      }
       const retrieved = formatIstTimestamp(data.fetchedAt?.[kind]);
       const status = state === 'saved' ? 'refresh failed. Showing saved data.' : 'report loaded.';
       return kind + ' ' + status + ' Last retrieved ' + retrieved + '.';

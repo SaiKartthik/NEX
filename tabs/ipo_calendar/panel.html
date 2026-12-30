@@ -1,14 +1,68 @@
 <section id="ipo-deck" hidden>
-<header class="deck-toolbar"><div class="deck-heading"><h1>IPO Calendar</h1><button type="button" class="secondary info-trigger" aria-label="About IPO Calendar" popovertarget="ipo-help">i</button></div><button type="button" id="ipo-refresh">Refresh IPOs</button></header>
+<header class="deck-toolbar">
+  <div class="deck-heading"><h1>IPO Calendar</h1><button type="button" class="secondary info-trigger" aria-label="About IPO Calendar" popovertarget="ipo-help">i</button></div>
+  <div class="ipo-actions">
+    <button type="button" id="ipo-refresh" class="secondary">Refresh IPOs</button>
+    <button type="button" id="ipo-coverage-trigger" class="secondary info-trigger coverage-trigger" data-coverage="pending" popovertarget="ipo-coverage" aria-label="Open IPO data status"></button>
+  </div>
+</header>
 <div id="ipo-help" class="info-popover" popover role="dialog" aria-labelledby="ipo-help-title">
   <div class="info-popover-heading"><h2 id="ipo-help-title">About IPO Calendar</h2><button type="button" class="secondary info-trigger" aria-label="Close information" popovertarget="ipo-help" popovertargetaction="hide" autofocus>&times;</button></div>
-  <p>Track current and upcoming public offers and their subscription windows.</p>
+  <p>Current issues have published offer dates that include today in IST. Check NSE for live bidding status. Upcoming issues are scheduled to open after today. Closed issues are excluded.</p><p>NSE may revise dates and issue terms. An imported CSV remains in this browser tab.</p>
+  <p>Select a company to review the offer and find its financial statements in the prospectus.</p>
 </div>
-<div id="ipo-notice" role="status" aria-live="polite">Select this section to load NSE IPO data.</div>
-<section class="cards" aria-label="IPO summary"><article><span>CURRENT ISSUES</span><h2 id="ipo-count-current">—</h2><p>Within their published offer dates</p></article><article><span>UPCOMING ISSUES</span><h2 id="ipo-count-upcoming">—</h2><p>Scheduled to open after today</p></article><article><span>DATES TO CONFIRM</span><h2 id="ipo-count-pending">—</h2><p id="ipo-date">Dates use Indian Standard Time</p></article></section>
+<div id="ipo-coverage" class="info-popover" popover role="dialog" aria-labelledby="ipo-coverage-title">
+  <div class="info-popover-heading"><h2 id="ipo-coverage-title">IPO data status</h2><button type="button" class="secondary info-trigger" aria-label="Close IPO status" popovertarget="ipo-coverage" popovertargetaction="hide" autofocus>&times;</button></div>
+  <p id="ipo-feed-summary">Waiting for NSE.</p>
+  <p id="ipo-notice-data-status"></p>
+  <p id="ipo-date"></p>
+</div>
+<div id="ipo-notice" role="status" aria-live="polite" hidden></div>
 <section class="table-panel"><div class="table-heading"><div><h2>Public issues</h2></div><a href="https://www.nseindia.in/market-data/all-upcoming-issues-ipo" target="_blank" rel="noopener">View NSE source</a></div>
-<nav class="tabs ipo-tabs" aria-label="IPO status"><button data-ipo-tab="current" class="active" aria-pressed="true">Current</button><button data-ipo-tab="upcoming" aria-pressed="false">Upcoming</button><button data-ipo-tab="pending" aria-pressed="false">Dates to confirm</button></nav>
-<div class="table-scroll"><table data-column-filters="text text text text text min text min" class="ipo-table"><thead><tr><th>Company</th><th>Status</th><th>Opens</th><th>Closes</th><th>Price band (₹)</th><th>Issue size (shares)</th><th>Security type</th><th>Lot size</th></tr></thead><tbody id="ipo-rows"></tbody></table><p id="ipo-empty">Select this section to load IPOs.</p></div><div class="table-footer"><span id="ipo-result-count">No data loaded</span><span>Issue status follows offer dates · IST</span></div></section>
-<details id="ipo-import-panel"><summary>Import an NSE IPO CSV</summary><p>If the feed is unavailable, download the CSV from the NSE source above. The CSV must include company names and offer dates. Missing prices or lot sizes stay marked as unavailable.</p><div class="import-controls"><label>NSE IPO CSV<input id="ipo-file" type="file" accept=".csv,text/csv"></label><button id="ipo-import">Import IPOs</button></div></details>
-<footer>Current means the offer dates include today; it does not confirm that bidding is open at this moment. Closed issues are excluded. Dates and issue terms may change; confirm them on NSE. An imported file remains in this browser tab.</footer>
+<nav class="tabs ipo-tabs" aria-label="IPO status"><button type="button" data-ipo-tab="current" class="active" aria-pressed="true">Current <span id="ipo-count-current">—</span></button><button type="button" data-ipo-tab="upcoming" aria-pressed="false">Upcoming <span id="ipo-count-upcoming">—</span></button><button type="button" data-ipo-tab="pending" aria-pressed="false">Dates to confirm <span id="ipo-count-pending">—</span></button></nav>
+<div class="table-scroll"><table data-column-filters="text text text text text min text min" class="ipo-table"><thead><tr><th>Company</th><th>Status</th><th>Opens</th><th>Closes</th><th>Price band (₹)</th><th>Issue size (shares)</th><th>Security type</th><th>Lot size</th></tr></thead><tbody id="ipo-rows"></tbody></table><p id="ipo-empty">Select this section to load IPOs.</p></div><div class="table-footer"><span id="ipo-result-count">No data loaded</span></div></section>
+<section id="ipo-investor" class="stock-search-panel ipo-investor" aria-labelledby="ipo-investor-title" hidden>
+  <div class="ipo-detail-header">
+    <div><p id="ipo-investor-context"></p><h2 id="ipo-investor-title" tabindex="-1"></h2></div>
+    <button id="ipo-investor-close" class="secondary info-trigger" type="button" aria-label="Close IPO review">&times;</button>
+  </div>
+  <div class="section-heading-info"><h3>Offer at a glance</h3><button type="button" class="secondary info-trigger" popovertarget="ipo-offer-help" aria-label="About IPO offer figures">i</button></div>
+  <div id="ipo-offer-help" class="info-popover" popover role="dialog" aria-labelledby="ipo-offer-help-title">
+    <div class="info-popover-heading"><h2 id="ipo-offer-help-title">Reading the offer figures</h2><button type="button" class="secondary info-trigger" aria-label="Close offer information" popovertarget="ipo-offer-help" popovertargetaction="hide" autofocus>&times;</button></div>
+    <p>Estimated gross offer value multiplies the disclosed shares by the top of the price band. For a fresh issue, the issuer receives the proceeds after expenses. Offer-for-sale proceeds go to the selling shareholders.</p>
+    <p>The minimum bid estimate uses NSE ASBA’s minimum share quantity and the top of the band. Confirm eligibility and the quantity for your application category. The subscription multiple shown is the NSE feed’s total, which can change before close.</p>
+  </div>
+  <dl id="ipo-investor-metrics" class="ipo-metrics"></dl>
+  <p id="ipo-offer-status" role="status"></p>
+  <div class="ipo-actions ipo-filing-links">
+    <a href="https://www.nseindia.com/companies-listing/corporate-filings-offer-documents" target="_blank" rel="noopener">Find offer document on NSE</a>
+    <a href="https://ipoforms.nseindia.com/issueforms/html/index.jsp" target="_blank" rel="noopener">Open NSE ASBA and RHP</a>
+  </div>
+  <div class="section-heading-info"><h3>What to review</h3><button type="button" class="secondary info-trigger" popovertarget="ipo-review-help" aria-label="About the investor checklist">i</button></div>
+  <div id="ipo-review-help" class="info-popover" popover role="dialog" aria-labelledby="ipo-review-help-title">
+    <div class="info-popover-heading"><h2 id="ipo-review-help-title">Review the prospectus</h2><button type="button" class="secondary info-trigger" aria-label="Close checklist information" popovertarget="ipo-review-help" popovertargetaction="hide" autofocus>&times;</button></div>
+    <p>Search by issuer name. Use the latest red herring prospectus (RHP) or final prospectus, along with any price-band notice. Match the reporting periods and units before comparing figures.</p>
+    <a href="https://www.sebi.gov.in/sebi_data/faqfiles/jan-2017/1485857575075.pdf" target="_blank" rel="noopener">Read SEBI’s guide to offer documents</a>
+  </div>
+  <dl class="ipo-checklist">
+    <div><dt>Growth and profitability</dt><dd>Compare revenue and net profit over three full years. Check whether margins depend on one-off gains.</dd></div>
+    <div><dt>Cash flow and debt</dt><dd>Compare operating cash flow with profit. Review borrowings, repayment dates and working capital needs.</dd></div>
+    <div><dt>Valuation</dt><dd>Compare the upper-band P/E and earnings basis with listed peers in the prospectus.</dd></div>
+    <div><dt>Use of proceeds and risk</dt><dd>Check where fresh funds go, who is selling, how much promoters retain, and what the issuer says about concentration and litigation.</dd></div>
+  </dl>
+  <details id="ipo-financial-review">
+    <summary>Compare financial figures from the prospectus</summary>
+    <p>Enter figures for two comparable full years in ₹ crore, and diluted EPS in rupees. The calendar does not publish issuer financial statements.</p>
+    <form id="ipo-financial-form" class="ipo-financial-form">
+      <label>Previous-year revenue (₹ crore)<input name="priorRevenue" type="number" min="0" step="any"></label>
+      <label>Latest-year revenue (₹ crore)<input name="revenue" type="number" min="0" step="any"></label>
+      <label>Latest-year net profit (₹ crore)<input name="profit" type="number" step="any"></label>
+      <label>Latest operating cash flow (₹ crore)<input name="cashflow" type="number" step="any"></label>
+      <label>Latest diluted EPS (₹)<input name="eps" type="number" step="any"></label>
+    </form>
+    <dl id="ipo-financial-metrics" class="ipo-metrics" aria-live="polite"></dl>
+  </details>
+</section>
+<details id="ipo-import-panel"><summary>Import an NSE IPO CSV</summary><p>Use the CSV from the NSE calendar. It must contain company names and offer dates.</p><div class="import-controls"><label>NSE IPO CSV<input id="ipo-file" type="file" accept=".csv,text/csv"></label><button id="ipo-import" type="button">Import IPOs</button></div></details>
+
 </section>

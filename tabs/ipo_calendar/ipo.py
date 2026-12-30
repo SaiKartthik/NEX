@@ -6,6 +6,8 @@ import re
 import threading
 import time
 from datetime import datetime, timedelta, timezone
+from decimal import Decimal, InvalidOperation
+from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 from common.json_cache import read_json_cache, write_json_cache
@@ -18,6 +20,32 @@ IST = timezone(timedelta(hours=5, minutes=30))
 LOCK = threading.Lock()
 LAST_RESULT = None
 LAST_ATTEMPT = 0
+ASBA_SOURCE = 'https://ipoforms.nseindia.com/issueforms/html/index.jsp'
+ASBA_ENDPOINT = 'https://ipoforms.nseindia.com/issueforms/ControllerServlet'
+ASBA_LOCK = threading.Lock()
+ASBA_CACHE = (float('-inf'), None)
+
+
+def positive_integer(value):
+    try:
+        number = Decimal(str(value).strip().replace(',', ''))
+        if number.is_finite() and 0 < number <= 10**14 and number == number.to_integral_value():
+            return int(number)
+    except InvalidOperation:
+        pass
+    return None
+
+
+def bid_multiple(category, value):
+    if str(category).strip().casefold() != 'total':
+        return None
+    try:
+        number = Decimal(str(value))
+        if number.is_finite() and 0 <= number <= 10**9:
+            return float(number)
+    except InvalidOperation:
+        pass
+    return None
 
 
 def date_value(value):
@@ -52,7 +80,8 @@ def normalize(rows):
                            lotSize=get('lotsize', 'bidlotsize', 'marketlot'),
                            issueSize=get('issuesize', 'issuesizeshares', 'sharesoffered', 'offeredreserved', 'noofsharesofferedreserved'),
                            securityType=get('securitytype', 'series'),
-                           description=get('issuedescription', 'issuename', 'issuetype'), url=SOURCE))
+                           description=get('issuedescription', 'issuename', 'issuetype'), url=SOURCE,
+                           nseBidMultiple=bid_multiple(get('category'), get('nooftime'))))
     if rows and not result:
         raise ValueError('NSE IPO rows did not contain company names.')
     return result
@@ -87,6 +116,51 @@ def import_csv(text):
         raise ValueError('No IPOs found. Use the NSE CSV with Company Name, Issue Start Date and Issue End Date columns.')
     return dict(classify(normalized), source=SOURCE, imported=True,
                 fetchedAt=datetime.now(IST).isoformat(), warnings=[], available=True)
+
+
+def parse_asba_issues(text):
+    """Read the public issue list used by NSE's ASBA forms page."""
+    status, _, body = text.partition('|')
+    if status != '0' or '~' not in body:
+        raise ValueError('Unexpected NSE ASBA issue list.')
+    issues = {}
+    for record in body.split('~')[1:]:
+        fields = record.split('|')
+        if fields[0] != 'Issues' or len(fields) < 37 or fields[36] != 'IPO':
+            continue
+        symbol = fields[2].strip()
+        start, end = (date_value(fields[index].split(' ')[0]) for index in (13, 14))
+        if symbol and start and end:
+            issues[(symbol, start, end)] = {
+                'minimumShares': positive_integer(fields[7]),
+                'marketLot': positive_integer(fields[8]),
+            }
+    return issues
+
+
+def offer_terms(symbol, start, end):
+    """Match symbol and offer dates exactly, so a reused ticker cannot inherit terms."""
+    global ASBA_CACHE
+    if not re.fullmatch(r'[A-Z0-9][A-Z0-9&.\-]{0,29}', symbol) or not date_value(start) or not date_value(end):
+        raise ValueError('An NSE symbol and offer dates are required.')
+    with ASBA_LOCK:
+        if time.monotonic() - ASBA_CACHE[0] >= 300:
+            request = Request(ASBA_ENDPOINT, data=urlencode({
+                'OPEN': 'Y', 'ACTIVE': 'Y', 'Cmd': 'ListIssues', 'LoginKey': '',
+            }).encode(), headers={'User-Agent': 'Mozilla/5.0', 'Referer': ASBA_SOURCE,
+                                  'Content-Type': 'application/x-www-form-urlencoded'})
+            try:
+                with urlopen(request, timeout=6) as response:
+                    content = response.read(500_001)
+                if len(content) > 500_000:
+                    raise ValueError('NSE ASBA issue list exceeds the size limit.')
+                issues = parse_asba_issues(content.decode('utf-8'))
+            except (OSError, ValueError):
+                issues = None
+            ASBA_CACHE = (time.monotonic(), issues)
+        issues = ASBA_CACHE[1]
+    return {'terms': (issues or {}).get((symbol, date_value(start), date_value(end))),
+            'available': issues is not None, 'source': ASBA_SOURCE}
 
 
 def get_ipos():

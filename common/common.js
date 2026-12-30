@@ -225,13 +225,18 @@ for (const table of document.querySelectorAll('table[data-column-filters]')) {
   addTableFilters(table, table.dataset.columnFilters.split(' '));
 }
 
+function historyCoverageState(status) {
+  if (!status || status.checking) return 'pending';
+  return status.complete && status.filesComplete !== false ? 'complete' : 'incomplete';
+}
+
 function renderHistoryStatus(box, status) {
   box.hidden = false;
   box.classList.toggle('stale', !status?.complete || status.filesComplete === false);
   if (!status || status.checking) {
-    box.textContent = 'The 365-day history check is pending. Showing the saved data available.';
+    box.textContent = 'The five-year history check is pending. Showing the saved data available.';
   } else if (status.complete) {
-    box.textContent = 'NSE history is complete for the last 365 calendar days.';
+    box.textContent = 'The five-year NSE history check found all scheduled sessions.';
   } else {
     const missingDates = status.missingDates.slice(-5).map(formatDateText).join(', ');
     const more = status.missingDates.length > 5 ? ' and earlier dates' : '';
@@ -242,12 +247,12 @@ function renderHistoryStatus(box, status) {
   }
 }
 
-async function loadHistoryStatus(box) {
+async function fetchHistoryStatus() {
   try {
-    const response = await fetch('/api/history/status', {cache: 'no-store'});
-    renderHistoryStatus(box, response.ok ? await response.json() : null);
+    const response = await fetch('/api/history/status', {cache:'no-store', signal:AbortSignal.timeout(10000)});
+    return response.ok ? await response.json() : null;
   } catch {
-    renderHistoryStatus(box, null);
+    return null;
   }
 }
 
@@ -316,9 +321,25 @@ function loadDeckStyles(deck) {
 function showDeck() {
   const requested = location.hash.slice(1).split('/')[0];
   const deck = Object.hasOwn(deckTitles, requested) ? requested : 'market';
+  const workspace = document.getElementById('opportunities-workspace');
+  const inWorkspace = deck === 'opportunities' || deck === 'sector-news';
+  if (workspace) {
+    const help = document.getElementById('opportunities-view-help');
+    const news = deck === 'sector-news';
+    help.setAttribute('popovertarget', news ? 'news-help' : 'opportunities-help');
+    help.setAttribute('aria-label', news ? 'About Sector News' : 'How to use Opportunities');
+    help.textContent = news ? 'i' : '?';
+    const coverage = document.getElementById('opportunities-coverage-trigger');
+    if (coverage) coverage.hidden = deck !== 'opportunities';
+    for (const link of workspace.querySelectorAll('[data-workspace-view]')) {
+      if (link.dataset.workspaceView === deck) link.setAttribute('aria-current', 'page');
+      else link.removeAttribute('aria-current');
+    }
+    workspace.hidden = !inWorkspace;
+  }
   loadDeckStyles(deck);
   for (const tab of document.querySelectorAll('[data-deck]')) {
-    const active = tab.dataset.deck === deck;
+    const active = tab.dataset.deck === (workspace && inWorkspace ? 'opportunities' : deck);
     tab.classList.toggle('selected', active);
     if (active) tab.setAttribute('aria-current', 'page');
     else tab.removeAttribute('aria-current');
@@ -332,7 +353,10 @@ function showDeck() {
     }
     panel.hidden = key !== deck;
   }
-  document.title = 'NEX · ' + deckTitles[deck];
+  if (workspace && inWorkspace && (deck === 'sector-news' || !location.hash.includes('/'))) {
+    workspace.scrollIntoView({block:'start'});
+  }
+  document.title = 'NEX · ' + (workspace && inWorkspace ? 'Opportunities & News' : deckTitles[deck]);
 }
 window.addEventListener('hashchange', showDeck);
 showDeck();

@@ -1,4 +1,12 @@
-# NEX UI conventions
+# NEX workspace
+
+## Git workflow
+
+- Use `beta-nex` for changes made in this workspace.
+- Push only when the user requests it. A request to push uses `origin/beta-nex` by default. Push to `origin/main` only when the user explicitly names `main` as the destination.
+- Start commit subjects with `{v1.0}` followed by a short heading.
+
+## UI conventions
 
 - Use a floating popover for help or explanatory information opened by an info button or question mark. Opening it should keep surrounding content in place.
 - Reuse the shared `info-trigger` and `info-popover` patterns. Give the popover an accessible heading and a visible × button with an accessible close label. Use native `popover` and `popovertarget` so Escape and clicking outside dismiss it.

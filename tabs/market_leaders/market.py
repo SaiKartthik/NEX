@@ -215,12 +215,28 @@ def read_cache():
         return None
 
 
+def saved_market_snapshots(stale_seconds):
+    """Read the shared snapshots without starting upstream requests per viewer."""
+    snapshots = {}
+    for name, filename in (('quotes', 'index-quotes.json'), ('gainers', 'gainers.json')):
+        try:
+            saved, modified = read_json_cache(DATA / filename)
+        except (OSError, ValueError):
+            continue
+        if time.time() - modified >= stale_seconds:
+            saved['warning'] = 'Showing the last saved NSE snapshot.'
+        snapshots[name] = saved
+    return snapshots
+
+
 def gainers():
     global LAST_ATTEMPT
     with LOCK:
         cached = read_cache()
-        if time.monotonic() - LAST_ATTEMPT < 60 and cached:
-            return dict(cached, cached=True)
+        if time.monotonic() - LAST_ATTEMPT < 60:
+            if cached:
+                return dict(cached, cached=True)
+            raise ValueError('NSE gainers are temporarily unavailable. Try again in a minute.')
         LAST_ATTEMPT = time.monotonic()
         try:
             request = Request(FEED, headers={'Accept': 'application/json', 'User-Agent': 'NSE-Research-Local/1.0'})

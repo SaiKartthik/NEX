@@ -9,26 +9,14 @@ from itertools import groupby
 from threading import Lock
 from urllib.parse import urlsplit
 
-from common.paths import DATA
 from common.config import CONFIG
+from common.equity_store import DB, SCHEMA
 from tabs.opportunities.opportunities import CSV_DIR, CSV_NAME, IST
 
 EXTRA = CSV_DIR / 'stock_show'
 ARCHIVE = EXTRA / 'raw'
-DB = DATA / 'stock-show.sqlite3'
 INDEX_LOCK = Lock()
 SOURCE = 'https://www.nseindia.com/all-reports'
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS reports (day TEXT PRIMARY KEY, fingerprint TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS daily (
- day TEXT NOT NULL, symbol TEXT NOT NULL, name TEXT, isin TEXT, open REAL NOT NULL,
- high REAL NOT NULL, low REAL NOT NULL, close REAL NOT NULL, previous REAL,
- volume REAL NOT NULL, turnover REAL, PRIMARY KEY (day,symbol)
-) WITHOUT ROWID;
-CREATE INDEX IF NOT EXISTS daily_symbol ON daily(symbol,day);
-"""
-
-
 def number(value):
     try:
         result = float(str(value).replace(',', ''))
@@ -95,21 +83,13 @@ def update_index():
             db.execute('PRAGMA synchronous=NORMAL')
             db.executescript(SCHEMA)
             known = dict(db.execute('SELECT day,fingerprint FROM reports'))
-            oldest = (datetime.now(IST).date() - timedelta(
-                days=366 * CONFIG.get('stock_show', {}).get('archive_years', 5))).isoformat()
-            if known and min(known) < oldest:
-                with db:
-                    db.execute('DELETE FROM daily WHERE day < ?', (oldest,))
-                    db.execute('DELETE FROM reports WHERE day < ?', (oldest,))
-                known = {day: fingerprint for day, fingerprint in known.items() if day >= oldest}
             failures = []
             batch = []
 
             def flush():
                 with db:
                     for day, fingerprint, rows in batch:
-                        db.execute('DELETE FROM daily WHERE day=?', (day,))
-                        db.executemany('INSERT INTO daily VALUES (?,?,?,?,?,?,?,?,?,?,?)', rows)
+                        db.executemany('INSERT OR REPLACE INTO daily VALUES (?,?,?,?,?,?,?,?,?,?,?)', rows)
                         db.execute('INSERT OR REPLACE INTO reports VALUES (?,?)', (day, fingerprint))
                         known[day] = fingerprint
                 batch.clear()
@@ -152,7 +132,7 @@ def histories(end, symbol=None, start=None):
         db.execute('BEGIN')
         dates = [row[0] for row in db.execute(
             'SELECT day FROM reports WHERE day BETWEEN ? AND ? ORDER BY day', (begin, end))]
-        query = 'SELECT * FROM daily WHERE day BETWEEN ? AND ?'
+        query = 'SELECT * FROM daily WHERE open IS NOT NULL AND day BETWEEN ? AND ?'
         args = (begin, end)
         if symbol:
             query += ' AND symbol=?'
@@ -167,7 +147,7 @@ def scan_groups(first, last):
     """Stream one stock at a time so a full exchange scan keeps bounded memory."""
     with closing(sqlite3.connect(DB.resolve().as_uri() + '?mode=ro', uri=True)) as db:
         db.row_factory = sqlite3.Row
-        rows = db.execute("""SELECT * FROM daily WHERE day BETWEEN ? AND ?
+        rows = db.execute("""SELECT * FROM daily WHERE open IS NOT NULL AND day BETWEEN ? AND ?
                             ORDER BY symbol,day""", (first, last))
         for symbol, group in groupby(rows, key=lambda row: row['symbol']):
             yield symbol, [dict(row) for row in group]

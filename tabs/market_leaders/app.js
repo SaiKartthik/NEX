@@ -166,22 +166,54 @@ async function loadIndexQuotes() {
   try {
     const response = await fetch('/api/index-quotes');
     if (!response.ok) throw new Error();
-    const {quotes, asOf, warning} = await response.json();
-    for (const key of ['nifty50', 'banknifty']) {
-      const quote = quotes[key];
-      if (!quote) continue;
-      $(key + '-level').textContent = fmt.format(quote.level);
-      const change = $(key + '-change');
-      change.textContent = quote.change == null ? '' : pct(quote.change);
-      change.classList.toggle('positive', quote.change > 0);
-      change.classList.toggle('negative', quote.change < 0);
-    }
-    $('market-index-session').textContent = asOf ? 'Index snapshot · ' + formatDateText(asOf) + ' IST' : '';
-    status.textContent = warning || '';
+    renderIndexQuotes(await response.json());
   } catch {
     status.textContent = 'NSE index quotes are temporarily unavailable.';
   } finally {
     indicesPending = false;
+  }
+}
+
+function renderIndexQuotes({quotes, asOf, warning}) {
+  for (const key of ['nifty50', 'banknifty']) {
+    const quote = quotes[key];
+    if (!quote) continue;
+    $(key + '-level').textContent = fmt.format(quote.level);
+    const change = $(key + '-change');
+    change.textContent = quote.change == null ? '' : pct(quote.change);
+    change.classList.toggle('positive', quote.change > 0);
+    change.classList.toggle('negative', quote.change < 0);
+  }
+  $('market-index-session').textContent = asOf ? 'Index snapshot · ' + formatDateText(asOf) + ' IST' : '';
+  $('index-quotes-status').textContent = warning || '';
+}
+
+let snapshotTimer, snapshotPending = false, snapshotRefreshMs = 60_000;
+async function refreshVisibleSnapshots() {
+  clearTimeout(snapshotTimer);
+  if (snapshotPending || document.hidden || $('market-deck').hidden) return;
+  snapshotPending = true;
+  try {
+    const response = await fetch('/api/market-snapshots');
+    if (!response.ok) return;
+    const {quotes, gainers, refreshSeconds} = await response.json();
+    if (Number.isFinite(refreshSeconds) && refreshSeconds >= 60) snapshotRefreshMs = refreshSeconds * 1000;
+    if (document.hidden || $('market-deck').hidden) return;
+    if (quotes && !indicesPending) renderIndexQuotes(quotes);
+    if (gainers && !gainersPending && (!snapshot || gainers.fetchedAt >= snapshot.fetchedAt)) {
+      if (gainers.fetchedAt !== snapshot?.fetchedAt || gainers.warning !== snapshot?.warning) {
+        snapshot = gainers;
+        gainersError = '';
+        render();
+      }
+    }
+  } catch {
+    // Keep the last rendered data until the next scheduled check.
+  } finally {
+    snapshotPending = false;
+    if (!document.hidden && !$('market-deck').hidden) {
+      snapshotTimer = setTimeout(refreshVisibleSnapshots, snapshotRefreshMs);
+    }
   }
 }
 
@@ -327,9 +359,12 @@ load();
 loadHighs();
 loadIndexQuotes();
 loadMarketCaps();
+snapshotTimer = setTimeout(refreshVisibleSnapshots, snapshotRefreshMs);
+document.addEventListener('visibilitychange', refreshVisibleSnapshots);
+window.addEventListener('hashchange', refreshVisibleSnapshots);
 
 const stockResultDecks = [
-  'market', 'opportunities', 'stock-show', 'research', 'chart', 'sector-news', 'ipos', 'deep-research'
+  'market', 'opportunities', 'stock-show', 'research', 'chart', 'sector-news', 'deep-research'
 ];
 
 function stockResultActions(stock) {
@@ -339,7 +374,7 @@ function stockResultActions(stock) {
   const symbol = encodeURIComponent(stock.symbol);
   for (const deck of stockResultDecks) {
     const link = document.createElement('a');
-    link.href = deck === 'ipos' ? '#ipos' : '#' + deck + '/' + symbol;
+    link.href = '#' + deck + '/' + symbol;
     link.textContent = deckTitles[deck];
     if (deck === 'market') link.addEventListener('click', () => {
       if (location.hash === link.hash) openMarketStock();

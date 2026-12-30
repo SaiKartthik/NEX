@@ -9,6 +9,7 @@ let chartLayers = [];
 let chartValues = {};
 let chartBreakouts = [];
 let chartPeriod;
+let chartIsIndex = false;
 let chartReadoutIndex;
 let chartCandles = [];
 let chartRequest = 0;
@@ -85,7 +86,7 @@ function updateVolume() {
 async function loadChart(symbol) {
   const requestId = ++chartRequest;
   const timeframe = document.getElementById('chart-timeframe').value;
-  chartStatus.textContent = `Loading ${symbol} from saved NSE reports…`;
+  chartStatus.textContent = `Loading NSE candles for ${symbol}…`;
   chartCanvas.hidden = chartMapStatus.hidden = chartReadout.hidden = true;
   try {
     const query = new URLSearchParams({symbol, timeframe});
@@ -119,6 +120,7 @@ async function loadChart(symbol) {
     }
     chartCandles = data.candles;
     chartPeriod = timeframe;
+    chartIsIndex = Boolean(data.isIndex);
     chartBreakouts = data.breakouts || [];
     chartValues = data.studies || {};
     // Moving averages arrive as dated points for compatibility with earlier NEX clients.
@@ -132,7 +134,7 @@ async function loadChart(symbol) {
     drawStudies();
     if (data.candles.length) resetChartView();
     chartStatus.textContent = data.candles.length
-      ? `${symbol} · ${data.candles.length} ${timeframe} candles · ${timeframe === 'day' ? 'Latest session' : 'Latest provisional bar starts'} ${formatDateText(data.candles.at(-1).time)} · NSE end-of-day data`
+      ? `${data.label || symbol} · ${data.candles.length} ${timeframe} candles · ${timeframe === 'day' ? 'Latest session' : 'Latest provisional bar starts'} ${formatDateText(data.candles.at(-1).time)} · ${data.source || 'NSE end-of-day data'}${data.stale ? ' · Showing saved data because refresh failed' : ''}`
       : 'No saved price history for this symbol yet. Check the spelling or try again after the background history check.';
   } catch (error) {
     if (requestId !== chartRequest) return;
@@ -264,7 +266,7 @@ function readChartBar(index) {
   }
   field(0, chartPeriod === 'day' ? 'Session' : 'From', formatDateText(bar.time));
   for (const key of ['open', 'high', 'low', 'close']) field(0, key[0].toUpperCase(), chartNumber.format(bar[key]));
-  field(0, 'Vol', chartVolume.format(bar.volume));
+  field(0, chartIsIndex ? 'Index traded qty' : 'Vol', chartVolume.format(bar.volume));
   for (const {key, name, required, pane, color, dashed} of chartLayers) {
     const value = chartValues[key]?.[index];
     let label = name, swatch = color;
@@ -318,6 +320,13 @@ function resetChartView() {
 }
 
 document.getElementById('chart-reset').addEventListener('click', resetChartView);
+for (const button of document.querySelectorAll('[data-chart-index]')) {
+  button.addEventListener('click', () => {
+    const symbol = button.dataset.chartIndex;
+    document.getElementById('chart-symbol').value = symbol;
+    loadChart(symbol);
+  });
+}
 window.addEventListener('hashchange', () => {
   const match = location.hash.match(/^#chart\/([A-Za-z0-9&.%-]+)$/);
   if (!match) return;

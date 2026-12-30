@@ -29,9 +29,14 @@
   const day = value => value ? formatDateText(value) : 'Unavailable';
   function grid(entries) {
     const list = node('dl', null, 'show-grid');
-    for (const [label, value] of entries) {
+    for (const [label, value, helpButton] of entries) {
       const card = node('div');
-      card.append(node('dt', label), node('dd', value));
+      const term = node('dt', label);
+      if (helpButton) {
+        term.className = 'section-heading-info';
+        term.append(helpButton);
+      }
+      card.append(term, node('dd', value));
       list.append(card);
     }
     return list;
@@ -111,6 +116,28 @@
   }
   const columnKeys = ['columnSymbol', 'columnCompany', 'columnPrice', 'minDayChange',
     'columnVolume', 'columnScore', 'columnStrategy', 'columnReward'];
+  function renderSignals(result) {
+    for (const direction of ['long', 'short']) {
+      const tile = el(direction + '-signal');
+      if (!tile || !result.signals) continue;
+      const signal = result.signals[direction];
+      if (!signal) {
+        tile.replaceChildren(node('p', result.asOf
+          ? 'No qualifying setup · NSE close ' + day(result.asOf)
+          : 'No indexed NSE session available.'));
+        continue;
+      }
+      const button = node('button', 'View ' + direction + ' setup', 'secondary');
+      button.type = 'button';
+      button.onclick = () => inspect(signal.symbol, direction);
+      tile.replaceChildren(node('strong', signal.symbol),
+        node('p', signal.name),
+        node('p', signal.points + '/100 · ' + signal.coverage + '% evidence · ' + cash(signal.price)),
+        node('p', signal.reason),
+        node('p', 'NSE close ' + day(signal.day) + (direction === 'short' ? ' · Intraday confirmation required' : '')),
+        button);
+    }
+  }
   async function scan() {
     clearTimeout(filterTimer);
     scanRequest?.abort();
@@ -143,6 +170,7 @@
       options(el('filter').elements.strategy, result.strategies, 'All strategies');
       options(el('backtest').elements.strategy, result.strategies, 'All strategies');
       showCoverage(result);
+      renderSignals(result);
       const scanSummary = result.asOf
         ? `NSE close ${day(result.asOf)} · ${units(result.scanned)} EQ stocks with trading volume scanned.`
         : 'No daily NSE reports have been indexed. Check the background history worker.';
@@ -173,9 +201,10 @@
         }
       }
       el('results').hidden = false;
-      el('count').textContent = result.matches
+      const matchSummary = result.matches
         ? `Showing ${result.rows.length} of ${result.matches} matching stocks`
         : 'No matching stocks.';
+      el('count').textContent = [matchSummary, result.marketCapWarning].filter(Boolean).join(' · ');
       refreshMarks();
     } catch (error) {
       if (error.name !== 'AbortError' && scanRequest === request) {
@@ -187,24 +216,137 @@
       clearInterval(timer);
     }
   }
-  function breakdown(model) {
+  function scoreHelp(id, title, ...content) {
+    const trigger = node('button', 'i', 'secondary info-trigger');
+    trigger.type = 'button';
+    trigger.setAttribute('aria-label', 'Explain ' + title);
+    trigger.setAttribute('popovertarget', id);
+
+    const popover = node('div', null, 'info-popover');
+    popover.id = id;
+    popover.setAttribute('popover', '');
+    popover.setAttribute('role', 'dialog');
+    popover.setAttribute('aria-labelledby', id + '-title');
+    const heading = node('div', null, 'info-popover-heading');
+    const name = node('h2', title);
+    name.id = id + '-title';
+    const close = node('button', '×', 'secondary info-trigger');
+    close.type = 'button';
+    close.setAttribute('aria-label', 'Close score information');
+    close.setAttribute('popovertarget', id);
+    close.setAttribute('popovertargetaction', 'hide');
+    close.autofocus = true;
+    heading.append(name, close);
+    popover.append(heading, ...content);
+    return {trigger, popover};
+  }
+
+  function breakdown(model, bands = [], watch = null) {
     const block = node('section', null, 'show-score');
-    block.append(node('h3', 'Score breakdown'), node('p', `${model.points}/100 · ${model.band} · ${model.coverage}% coverage`));
-    for (const factor of model.factors) {
-      const details = node('details');
-      const checks = node('ul');
-      details.append(node('summary', `${factor.name}: ${factor.points}/${factor.weight} · ${factor.available} evaluable points`));
-      for (const rule of factor.rules) {
-        const result = directions.includes(rule.state) ? rule.state : 'missing';
-        checks.append(node('li', `${rule.reason} · ${result} · ${rule.points} possible points`,
-          result === 'missing' ? 'risk-label' : ''));
-      }
-      details.append(checks);
-      block.append(details);
+    const heading = node('div', null, 'section-heading-info');
+    const overview = scoreHelp('show-score-help', 'Score breakdown',
+      node('p', 'The score adds points for checks that pass. Coverage measures how many of the 100 possible points could be evaluated.'),
+      node('p', 'In each bar, gray shows evaluable points and green shows earned points. The full width represents the factor’s maximum score.'),
+      node('p', 'A check can pass, fail, or have missing data. Open a factor’s info button to see which checks contributed.'));
+    heading.append(node('h3', 'Score breakdown'), overview.trigger);
+    const ratingList = node('dl', null, 'show-rating-bands');
+    for (const [index, [floor, label]] of bands.entries()) {
+      const ceiling = index ? bands[index-1][0] - 1 : 100;
+      const row = node('div');
+      const current = Boolean(model.coverage && label === model.band);
+      if (current) row.dataset.current = 'true';
+      row.append(node('dt', label + (current ? ' (current)' : '')),
+        node('dd', floor + '–' + ceiling + ' points'));
+      ratingList.append(row);
     }
+    const rating = scoreHelp('show-setup-rating-help', 'Setup rating',
+      node('p', 'The rating uses the score out of 100. Check evidence coverage alongside the rating, since missing data can lower the score.'), ratingList);
+    block.append(heading, overview.popover, rating.popover, grid([
+      ['Score', model.points + ' / 100'],
+      ['Setup rating', model.coverage ? model.band : 'Insufficient data', rating.trigger],
+      ['Evidence coverage', model.coverage + '%']
+    ]));
+    if (watch) {
+      const help = scoreHelp('show-short-watch-help', 'Intraday short watch',
+        node('p', 'The score uses the latest saved daily NSE session to screen for bearish conditions. Review a break below the session low and reassess if price moves above the session high.'),
+        node('p', 'Check current intraday prices and your broker’s short-sale eligibility and square-off rules before acting.'));
+      const session = node('div', null, 'section-heading-info');
+      session.append(node('span', 'NSE close ' + day(watch.session) + ' · Intraday confirmation required'), help.trigger);
+      block.append(session, help.popover);
+      if (watch.abnormal) {
+        block.append(node('p', 'The reference session has an abnormal move or an unverified adjustment.', 'risk-label'));
+      } else {
+        block.append(grid([
+          ['Breakdown reference · session low', cash(watch.referenceLow)],
+          ['Invalidation reference · session high', cash(watch.referenceHigh)],
+          ['Prior 10-session support', cash(watch.support)]
+        ]));
+      }
+    }
+    const factors = node('ul', null, 'show-score-factors');
+    const states = {passed:'Passed', failed:'Failed', missing:'Data unavailable'};
+    for (const [index, factor] of model.factors.entries()) {
+      const checks = node('ul', null, 'show-score-checks');
+      for (const rule of factor.rules) {
+        const state = directions.includes(rule.state) ? rule.state : 'missing';
+        const check = node('li');
+        check.append(node('span', rule.reason),
+          node('strong', states[state] + ' · ' + rule.points + ' possible points'));
+        checks.append(check);
+      }
+      const {trigger, popover} = scoreHelp('show-score-factor-' + index, factor.name, checks);
+      const item = node('li', null, 'show-score-factor');
+      const title = node('div', null, 'show-score-factor-title');
+      title.append(node('strong', factor.name), trigger);
+      const bar = node('div', null, 'show-score-bar');
+      bar.setAttribute('aria-hidden', 'true');
+      const covered = node('span', null, 'show-score-covered');
+      const earned = node('span', null, 'show-score-earned');
+      covered.style.width = 100 * factor.available / factor.weight + '%';
+      earned.style.width = 100 * factor.points / factor.weight + '%';
+      bar.append(covered, earned);
+      item.append(title, popover, bar,
+        node('p', factor.points + ' / ' + factor.weight + ' earned', 'show-score-points'),
+        node('p', factor.available ? factor.available + ' / ' + factor.weight + ' evaluable' : 'No evidence available', 'show-score-evidence'));
+      factors.append(item);
+    }
+    block.append(factors);
     return block;
   }
-  async function inspect(symbol) {
+  function scoreViews(data, direction) {
+    const section = node('section', null, 'show-block');
+    if (!data.shortWatch) {
+      section.append(breakdown(data.stock.score, data.ratingBands));
+      return section;
+    }
+    const choices = node('div', null, 'tabs');
+    choices.setAttribute('role', 'group');
+    choices.setAttribute('aria-label', 'Setup direction');
+    const long = node('button', 'Long setup');
+    const short = node('button', 'Intraday short watch');
+    const panel = node('div');
+    panel.id = 'show-score-view';
+    function select(watch) {
+      const open = panel.querySelector('.info-popover:popover-open');
+      if (open) open.hidePopover();
+      for (const [button, selected] of [[long, !watch], [short, Boolean(watch)]]) {
+        button.classList.toggle('active', selected);
+        button.setAttribute('aria-pressed', String(selected));
+      }
+      panel.replaceChildren(breakdown(watch ? watch.score : data.stock.score, data.ratingBands, watch));
+    }
+    long.onclick = () => select(null);
+    short.onclick = () => select(data.shortWatch);
+    for (const button of [long, short]) {
+      button.type = 'button';
+      button.setAttribute('aria-controls', panel.id);
+      choices.append(button);
+    }
+    select(direction === 'short' ? data.shortWatch : null);
+    section.append(choices, panel);
+    return section;
+  }
+  async function inspect(symbol, direction) {
     detailRequest?.abort();
     const request = detailRequest = new AbortController();
     const target = el('detail');
@@ -255,11 +397,16 @@
           ['Setups', stock.strategies.join(', ') || 'None']]),
         node('p', stock.adjustmentsApplied ? `${stock.adjustmentsApplied} supplied adjustments applied to indicator history. Displayed quotes are exchange prices.` :
           'Indicators use raw prices for this stock. Adjusted history is unavailable.'),
-        breakdown(stock.score), planSection(stock, data.context), catalysts(data.events, data.context));
+        scoreViews(data, direction), planSection(stock, data.context), catalysts(data.events, data.context));
       if (stock.missingRecentCandles) title.after(node('p', stock.missingRecentCandles +
         ' expected sessions have no saved candle for this stock in the last 30 calendar days.', 'risk-label'));
       if (stock.abnormal) title.after(node('p', 'Check the source report for an abnormal price, prior-close difference, or volume move.', 'risk-label'));
       observeAnalysisEntrance(target);
+      if (direction) {
+        const selected = target.querySelector('[aria-controls="show-score-view"][aria-pressed="true"]');
+        selected?.scrollIntoView({block:'start'});
+        selected?.focus({preventScroll:true});
+      }
       renderPortfolio();
     } catch (error) {
       if (error.name !== 'AbortError' && detailRequest === request) target.replaceChildren(node('p', error.message, 'risk-label'));
@@ -410,8 +557,7 @@
     target.replaceChildren(grid([['Available cash', cash(rules.capital + realized - invested)],
       ['Invested capital', cash(invested)], ['Open risk', cash(total(open, risk))],
       ['Unrealised P&L', cash(unrealized)], ['Realised P&L', cash(realized)],
-      ['Paper equity drawdown¹', num(drawdown) + '%'], ['Positions', open.length + ' / ' + rules.maxPositions]]),
-    node('p', '¹ Drawdown uses recorded exits and the latest available marks, so it does not capture moves between recorded values.'));
+      ['Paper equity drawdown', num(drawdown) + '%'], ['Positions', open.length + ' / ' + rules.maxPositions]]));
     if (open.length) {
       const sectors = new Map();
       for (const item of open) sectors.set(item.sector, (sectors.get(item.sector) || 0) + buyCost(item));
@@ -454,9 +600,15 @@
   }
   function showBacktest(data) {
     const target = el('backtest-results');
-    target.replaceChildren(node('h3', (data.symbol || 'NSE universe') + ' · ' + data.version), node('p', data.selection),
-      node('p', `Per side: ${data.costAssumptions.chargesBps} bps charges and ${data.costAssumptions.slippageBps} bps slippage. Minimum reward/risk: ${data.costAssumptions.minRewardRisk}.`),
-      node('p', 'Daily bars approximate fills. Ambiguous stop/target bars use the stop first; supplied action and execution constraints can invalidate a trade.'), metrics(data.metrics));
+    const costs = el('simulation-costs');
+    const costDescription = `Charges and slippage per side are ${data.costAssumptions.chargesBps} bps and ${data.costAssumptions.slippageBps} bps. Minimum reward/risk is ${data.costAssumptions.minRewardRisk}.`;
+    target.replaceChildren(node('h3', (data.symbol || 'NSE universe') + ' · ' + data.version), node('p', data.selection), metrics(data.metrics));
+    if (costs) {
+      costs.textContent = costDescription;
+      costs.hidden = false;
+    } else {
+      target.append(node('p', costDescription));
+    }
     const segments = [['Development through ' + day(data.splitDate), data.development],
       ['Out-of-sample after ' + day(data.splitDate), data.holdout],
       ...Object.entries(data.byBand), ...Object.entries(data.byStrategy),
@@ -516,8 +668,144 @@
     form.symbol.required = !market;
     form.start.placeholder = market ? 'Last 90 calendar days' : 'Last 12 months';
   });
+
+  const flowHost = el('flow-chart');
+  const flowReading = el('flow-reading');
+  const flowAverage = el('flow-average');
+  const flowAmount = new Intl.NumberFormat('en-IN', {maximumFractionDigits: 2, signDisplay: 'exceptZero'});
+  const flowGroups = [
+    {key: 'fii', name: 'FII / FPI', color: '--ema-20'},
+    {key: 'dii', name: 'DII', color: '--ema-50'}
+  ];
+  let flowData, flowChart, flowPending = false;
+  let flowSeries = [];
+  let flowAverageSeries;
+  let plottedFlows = new Map();
+
+  function showFlowReading(date) {
+    const row = plottedFlows.get(date) || Array.from(plottedFlows.values()).at(-1);
+    if (!row) return;
+    const source = row.source === 'nse' ? 'NSE' : 'NSE, compiled by ChartMine';
+    const figures = flowGroups.map(({key, name}) =>
+      `${name} ${flowAmount.format(row[key])} cr net (session buy ${num(row[key + '_buy'])}, sell ${num(row[key + '_sell'])})`);
+    if (flowAverageSeries) figures.push(`FII/DII average ${flowAmount.format(row.average)} cr`);
+    flowReading.textContent = [day(row.date), ...figures, source].join(' · ');
+  }
+
+  function applyFlowTheme() {
+    if (!flowChart) return;
+    flowChart.applyOptions(chartThemeOptions());
+    flowGroups.forEach(({color}, index) => flowSeries[index].applyOptions({color: chartColor(color)}));
+    flowAverageSeries?.applyOptions({color: chartColor('--text-muted')});
+  }
+
+  function drawFlowAverage() {
+    if (!flowChart) return;
+    if (flowAverage?.checked && el('flow-view').value === 'cumulative' && plottedFlows.size) {
+      flowAverageSeries ??= flowChart.addSeries(LightweightCharts.LineSeries, {
+        title: 'FII/DII avg',
+        color: chartColor('--text-muted'),
+        lineWidth: 2,
+        lineStyle: LightweightCharts.LineStyle.Dashed,
+        priceLineVisible: false,
+        lastValueVisible: false
+      });
+      flowAverageSeries.setData(Array.from(plottedFlows.values(), row => ({time: row.date, value: row.average})));
+    } else if (flowAverageSeries) {
+      flowChart.removeSeries(flowAverageSeries);
+      flowAverageSeries = undefined;
+    }
+  }
+
+  async function drawFlows() {
+    const cumulative = el('flow-view').value === 'cumulative';
+    if (flowAverage) el('flow-average-option').hidden = !cumulative;
+    if (!flowData?.rows.length || root.hidden) return;
+    const {rows, asOf} = flowData;
+    const latest = rows.at(-1);
+    const days = Number(el('flow-period').value);
+    const cutoff = new Date(asOf + 'T00:00:00Z');
+    cutoff.setUTCDate(cutoff.getUTCDate() - days + 1);
+    const start = cutoff.toISOString().slice(0, 10);
+    const selected = days ? rows.filter(row => row.date >= start) : rows;
+    const cards = flowGroups.flatMap(({key, name}) => [
+      [name + ' net · latest', flowAmount.format(latest[key + '_net']) + ' cr'],
+      [name + ' net · selected period', flowAmount.format(selected.reduce((total, row) => total + row[key + '_net'], 0)) + ' cr']
+    ]);
+    el('flow-summary').replaceChildren(grid(cards));
+    try {
+      await loadChartLibrary();
+      if (root.hidden) return;
+      flowHost.hidden = false;
+      flowReading.hidden = false;
+      if (!flowChart) {
+        flowChart = LightweightCharts.createChart(flowHost, {
+          ...chartThemeOptions(), autoSize: true,
+          handleScroll: {mouseWheel: false, vertTouchDrag: false},
+          handleScale: {mouseWheel: false}
+        });
+        flowSeries = flowGroups.map(({name, color}) => flowChart.addSeries(LightweightCharts.LineSeries, {
+          title: name, color: chartColor(color), lineWidth: 2, priceLineVisible: false,
+          lastValueVisible: false, pointMarkersVisible: true, pointMarkersRadius: 2
+        }));
+        flowSeries[0].createPriceLine({price: 0, color: chartColor('--text-muted'), lineWidth: 1,
+          axisLabelVisible: false});
+        flowChart.subscribeCrosshairMove(event => showFlowReading(event.time));
+      }
+      const totals = {fii: 0, dii: 0};
+      plottedFlows = new Map(selected.map(row => {
+        const point = {...row};
+        for (const {key} of flowGroups) {
+          totals[key] += row[key + '_net'];
+          point[key] = cumulative ? totals[key] : row[key + '_net'];
+        }
+        point.average = (point.fii + point.dii) / 2;
+        return [row.date, point];
+      }));
+      flowGroups.forEach(({key}, index) => {
+        flowSeries[index].setData(Array.from(plottedFlows.values(), row => ({time: row.date, value: row[key]})));
+      });
+      drawFlowAverage();
+      flowChart.timeScale().fitContent();
+      showFlowReading(asOf);
+      const awaiting = flowData.tradingDay && asOf < flowData.today ? ' · Today’s report is not yet saved' : '';
+      const checked = flowData.updates.nse ? ' · NSE checked ' + formatDateText(flowData.updates.nse) : '';
+      status(el('flow-status'), `Through ${day(asOf)} · ${selected.length} recorded sessions · ₹ crore · Provisional${awaiting}${checked}`);
+    } catch (error) {
+      status(el('flow-status'), error.message, true);
+    }
+  }
+
+  async function loadFlows() {
+    if (root.hidden || flowPending || !flowHost) return;
+    flowPending = true;
+    try {
+      const next = await get(endpoint + '/flows');
+      const changed = !flowData || JSON.stringify(next) !== JSON.stringify(flowData);
+      flowData = next;
+      if (!next.rows.length) {
+        status(el('flow-status'), 'No institutional sessions saved yet. NEX checks its data sources in the background.');
+      } else if (changed || !flowChart) {
+        await drawFlows();
+      }
+    } catch (error) {
+      status(el('flow-status'), error.message, true);
+    } finally {
+      flowPending = false;
+    }
+  }
+  el('flow-period')?.addEventListener('change', drawFlows);
+  el('flow-view')?.addEventListener('change', drawFlows);
+  flowAverage?.addEventListener('change', () => {
+    drawFlowAverage();
+    showFlowReading(flowData?.asOf);
+  });
+  window.addEventListener('nex-theme-change', applyFlowTheme);
+  setInterval(loadFlows, 30000);
+
   function open() {
     if (root.hidden) return;
+    loadFlows();
     const symbol = stockSymbolFromHash('stock-show');
     if (symbol) {
       const filter = el('filter');
