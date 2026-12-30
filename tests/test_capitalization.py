@@ -15,6 +15,7 @@ class MarketCapTests(unittest.TestCase):
     def test_calendar_periods(self):
         self.assertEqual(caps.target_date(date(2024, 3, 31), '1m'), date(2024, 2, 29))
         self.assertEqual(caps.target_date(date(2024, 2, 29), '12m'), date(2023, 2, 28))
+        self.assertEqual(caps.target_date(date(2024, 2, 29), '60m'), date(2019, 2, 28))
         self.assertEqual(caps.target_date(date(2025, 1, 3), '1w'), date(2024, 12, 27))
 
     @patch.object(caps, 'market_caps', return_value={
@@ -51,3 +52,17 @@ class MarketCapTests(unittest.TestCase):
         self.assertEqual([r['change'] for r in rows], [20, 0, 0])
         self.assertEqual([r['price'] for r in rows], [90, 30, None])
         self.assertEqual([r['priceChange'] for r in rows], [-10, None, None])
+
+    @patch.object(caps, 'market_caps', return_value={
+        'asOf': '2026-12-30', 'values': {'A|EQ': 120}, 'prices': {'A|EQ': 150}})
+    @patch.object(caps, 'fetch_market_caps')
+    def test_older_price_report_without_market_cap(self, fetch, latest):
+        def old_report(day, *, all_series, prices):
+            prices['A|EQ'] = 100
+            return {}
+        fetch.side_effect = old_report
+        data = caps.compare('60m')
+        self.assertIsNone(data['fromDate'])
+        self.assertEqual(data['priceFromDate'], '2021-12-30')
+        self.assertIsNone(data['rows'][0]['change'])
+        self.assertEqual(data['rows'][0]['priceChange'], 50)

@@ -29,16 +29,21 @@ async function loadOpportunities() {
   const date=parseDisplayDate(input.value);
   if (!date) return oNotice('Enter a valid date in DD-MM-YYYY format.',true);
   const daysInput=oEl('opportunities-days');
+  const periodInput=oEl('opportunities-period');
+  const period=periodInput.value;
   const days=Number(daysInput.value);
-  if (!Number.isInteger(days) || days<2 || days>opportunitySettings.maxDays) {
+  if (period==='sessions' && (!Number.isInteger(days) || days<2 || days>opportunitySettings.maxDays)) {
     return oNotice(`Enter a whole number of trading days from 2 to ${opportunitySettings.maxDays}.`,true);
   }
   const capInput=oEl('opportunities-market-cap');
   const cap=capInput.valueAsNumber;
   if (!Number.isFinite(cap) || cap<0) return oNotice('Enter a non-negative market cap in ₹ crore.',true);
-  const path='/api/opportunities?'+new URLSearchParams({date,days,minMarketCap:cap,progress:1});
+  const query=new URLSearchParams({date,period,minMarketCap:cap,progress:1});
+  if (period==='sessions') query.set('days', days);
+  const path='/api/opportunities?'+query;
   oEl('opportunities-refresh').disabled=true;
   input.disabled=true;
+  periodInput.disabled=true;
   daysInput.disabled=true;
   capInput.disabled=true;
   oEl('opportunities-results').hidden=true;
@@ -47,7 +52,8 @@ async function loadOpportunities() {
   showOpportunityProgress({phase:'checking',message:'Checking saved files…'});
   try {
     const updated=await readOpportunities(path);
-    if (updated.requestedDate!==date || updated.requiredSessions!==days || updated.minMarketCap!==cap) {
+    if (updated.requestedDate!==date || updated.period!==period ||
+        (period==='sessions' && updated.requiredSessions!==days) || updated.minMarketCap!==cap) {
       throw Error('The running NEX server uses an older analysis API. Stop that server, restart NEX, then reload this page.');
     }
     renderOpportunities(updated);
@@ -61,7 +67,8 @@ async function loadOpportunities() {
     oEl('opportunities-progress').hidden=true;
     button.disabled=false;
     input.disabled=false;
-    daysInput.disabled=false;
+    periodInput.disabled=false;
+    syncOpportunityPeriod();
     capInput.disabled=false;
   }
 }
@@ -127,7 +134,9 @@ function renderOpportunities(data) {
     showOpportunityCoverage(data.historyStatus);
     const stocks=data.rows;
     const topSectors=data.sectors.filter(sector=>sector.name!=='Unclassified').slice(0,opportunitySettings.topSectors);
-    oEl('opportunities-history').textContent=`Analyzed date: ${formatDateText(data.requestedDate)} · Latest session used: ${formatDateText(data.asOf)||'unavailable'} · ${data.sessions} of ${data.requiredSessions} requested sessions · Showing ${stocks.length} of ${data.matches||0} matches`;
+    const requested=`${formatDateText(data.requestedFrom)} to ${formatDateText(data.requestedDate)}`;
+    const used=data.fromDate ? `${formatDateText(data.fromDate)} to ${formatDateText(data.asOf)}` : 'unavailable';
+    oEl('opportunities-history').textContent=`Requested ${requested} · Used ${used} · ${data.sessions} of ${data.requiredSessions} scheduled sessions · Showing ${stocks.length} of ${data.matches||0} matches`;
     oEl('opportunities-method').textContent=data.method||`This analysis requires ${data.requiredSessions} trading sessions.`;
     oEl('opportunities-results').hidden=false;
     oEl('opportunities-rows').replaceChildren();
@@ -178,6 +187,11 @@ function renderOpportunities(data) {
     if (stocks.length) observeAnalysisEntrance(oEl('opportunities-results'));
 }
 let settingsRequest;
+function syncOpportunityPeriod() {
+  const custom=oEl('opportunities-period').value==='sessions';
+  oEl('opportunities-days-label').hidden=!custom;
+  oEl('opportunities-days').disabled=!custom;
+}
 function loadOpportunitySettings() {
   if (opportunitySettings || settingsRequest) return;
   settingsRequest = fetch('/api/opportunities/settings', {cache:'no-store'}).then(response=>{
@@ -185,6 +199,7 @@ function loadOpportunitySettings() {
     return response.json();
   }).then(settings=>{
     opportunitySettings=settings;
+    oEl('opportunities-period').value=settings.period==='sessions'?'sessions':'5y';
     oEl('opportunities-date').value=formatDateText(settings.date);
     oEl('opportunities-days').value=settings.days;
     oEl('opportunities-days').max=settings.maxDays;
@@ -193,6 +208,8 @@ function loadOpportunitySettings() {
     oEl('opportunities-sector-title').textContent=`Top ${settings.topSectors} sectors by number of gainers`;
     oEl('opportunities-refresh').disabled=false;
     oNotice('');
+    syncOpportunityPeriod();
+    if (location.hash.split('/')[0] === '#opportunities') loadOpportunities();
   }).catch(()=>oNotice('Analysis settings could not load. Reopen Opportunities to retry.',true))
     .finally(()=>{ settingsRequest = null; });
 }
@@ -210,6 +227,7 @@ oEl('opportunities-date-form').addEventListener('input', ()=>{
   oEl('opportunities-results').hidden=true;
   oEl('opportunities-sectors').hidden=true;
 });
+oEl('opportunities-period').addEventListener('change',syncOpportunityPeriod);
 oEl('opportunities-date-form').addEventListener('submit', event=>{
   event.preventDefault();
   loadOpportunities();

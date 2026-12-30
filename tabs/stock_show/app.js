@@ -102,7 +102,7 @@
     const label = complete ? 'Report coverage complete' : 'Report coverage incomplete';
     const sources = result.referenceSources?.join(', ') || 'none loaded';
     status(summary, result.asOf
-      ? `First indexed report ${day(result.first)} · ${result.reportCount} daily reports · ${missing} expected report dates missing in the past year · Supplemental files: ${sources}.`
+      ? `First indexed report ${day(result.first)} · ${result.reportCount} daily reports · ${missing} scheduled reports missing in the past five years · Supplemental files: ${sources}.`
         + (failed ? ` ${failed} reports could not be indexed.` : '')
       : 'No daily NSE reports have been indexed.' + (failed ? ` ${failed} reports could not be indexed.` : ''), !complete);
     if (!trigger) {
@@ -666,7 +666,7 @@
     const market = event.target.value === 'market';
     form.symbol.disabled = market;
     form.symbol.required = !market;
-    form.start.placeholder = market ? 'Last 90 calendar days' : 'Last 12 months';
+    form.start.placeholder = market ? 'Last 90 calendar days' : 'Last 5 years';
   });
 
   const flowHost = el('flow-chart');

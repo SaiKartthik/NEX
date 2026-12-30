@@ -28,8 +28,9 @@ def fetch(url):
 def closing_prices(archive, day):
     """Use traded closes, never the paid-up value fallback in the cap file."""
     prices = {}
-    name = f'pd{day:%d%m%Y}.csv'
-    if name not in archive.namelist() or archive.getinfo(name).file_size > MAX_BYTES:
+    expected = {f'pd{day:%d%m%Y}.csv', f'pd{day:%d%m%y}.csv'}
+    name = next((entry for entry in archive.namelist() if entry.lower() in expected), None)
+    if name is None or archive.getinfo(name).file_size > MAX_BYTES:
         return prices
     with archive.open(name) as stream:
         reader = csv.DictReader(io.TextIOWrapper(stream, encoding='utf-8-sig', errors='replace'))
@@ -51,12 +52,17 @@ def closing_prices(archive, day):
 def fetch_market_caps(day, *, all_series=False, prices=None):
     day = datetime.fromisoformat(day)
     with zipfile.ZipFile(io.BytesIO(fetch(f'{CAP_SOURCE}PR{day:%d%m%y}.zip'))) as archive:
-        entry = archive.getinfo(f'mcap{day:%d%m%Y}.csv')
+        if prices is not None:
+            prices.update(closing_prices(archive, day))
+        expected = f'mcap{day:%d%m%Y}.csv'
+        entry = next((item for item in archive.infolist() if item.filename.lower() == expected), None)
+        if entry is None:
+            if prices:
+                return {}
+            raise ValueError('NSE market-cap file is unavailable for this session.')
         if entry.file_size > MAX_BYTES:
             raise ValueError('Market-cap report exceeds the download limit.')
         content = archive.read(entry).decode('utf-8-sig')
-        if prices is not None:
-            prices.update(closing_prices(archive, day))
     reader = csv.DictReader(io.StringIO(content))
     reader.fieldnames = [field.strip() for field in reader.fieldnames or []]
     expected_date = day.strftime('%d %b %Y').upper()

@@ -280,9 +280,9 @@ class Handler(BaseHTTPRequestHandler):
             from tabs.opportunities.opportunities import opportunity_settings
             self.send(200, opportunity_settings())
         elif path == '/api/opportunities':
-            from common.history_status import analysis_start, read_status
+            from common.history_status import analysis_start, read_status, scheduled_days
             from tabs.opportunities.opportunities import (
-                DEFAULT_MARKET_CAP, SETTINGS, analysis_date, screen, market_cap_threshold, session_count,
+                DEFAULT_MARKET_CAP, SETTINGS, analysis_date, historical_start, screen, market_cap_threshold, session_count,
             )
             streaming = False
             connected = True
@@ -317,7 +317,15 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 params = parse_qs(urlsplit(self.path).query, keep_blank_values=True)
                 cutoff = analysis_date(params.get('date', [SETTINGS['default_date'] or None])[0])
-                sessions = session_count(params['days'][0]) if 'days' in params else session_count()
+                period = params.get('period', ['sessions'])[0]
+                if period == '5y':
+                    start = historical_start(cutoff)
+                    sessions = max(2, len(scheduled_days(start, cutoff)))
+                elif period == 'sessions':
+                    sessions = session_count(params['days'][0]) if 'days' in params else session_count()
+                    start = analysis_start(cutoff, sessions)
+                else:
+                    raise ValueError('Choose a supported analysis period.')
                 min_market_cap = market_cap_threshold(params.get('minMarketCap', [DEFAULT_MARKET_CAP])[0])
                 if params.get('progress') == ['1']:
                     self.connection.settimeout(15)
@@ -336,10 +344,12 @@ class Handler(BaseHTTPRequestHandler):
                 status = read_status()
                 report('coverage', 'Checking saved trading sessions for the selected period…')
                 result = screen(cutoff=cutoff, sessions=sessions, min_market_cap=min_market_cap,
-                                partial_since=analysis_start(cutoff, sessions), on_progress=report)
+                                partial_since=start, on_progress=report, calendar_window=period == '5y')
                 result['historyStatus'] = status
                 result['minMarketCap'] = min_market_cap
                 result['requestedDate'] = cutoff.isoformat()
+                result['requestedFrom'] = start.isoformat()
+                result['period'] = period
                 if streaming:
                     emit({'type': 'result', 'data': result})
                 else:

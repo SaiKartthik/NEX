@@ -87,7 +87,7 @@ Use `YYYY-MM-DD` for CSV dates and include a UTC offset on timestamps. Corporate
 
 ## Opportunities and saved history
 
-Open **Opportunities**, enter an ending date in `DD-MM-YYYY`, set a trading-session count from 2 to 1,260, and select **Analyze**. The default is 21 sessions. The screen can filter by market capitalization and ranks qualifying stocks and sectors by the configured rules. A partial result uses the saved sessions inside the requested period.
+Open **Opportunities** to see the default five-calendar-year screen. Choose an ending date in `DD-MM-YYYY` and select **Analyze** to run it again. Choose **Custom trading days** to screen 2 to 1,260 sessions. The custom count defaults to 21. The screen can filter by market capitalization and ranks qualifying stocks and sectors by the configured rules. A partial result uses the saved sessions inside the requested period.
 
 One server thread checks the five-year equity history on startup and every five minutes by default. It reuses recent CSVs under `data/` and fills missing sessions from the current and legacy NSE archives. It retains a recent CSV cache and writes the daily file count to `runtime_vars.txt` alongside the separate `NSE_HISTORY_LAST_FIVE_YEARS_COMPLETE` coverage flag. Both tabs read these values and show partial results while reports are missing. The latest saved session date stays visible.
 

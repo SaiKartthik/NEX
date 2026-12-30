@@ -8,9 +8,10 @@ from datetime import date, datetime, time, timedelta
 from itertools import chain
 from threading import Lock, RLock, Thread
 
-from common.history_status import trading_day
+from common.history_status import scheduled_days, trading_day
 from common.json_cache import read_json_cache
 from common.paths import DATA
+from tabs.opportunities.opportunities import historical_start
 from tabs.opportunities.reference_data import cached_reference, fetch_market_caps
 from tabs.stock_show import backtest, engine, history, sources
 
@@ -191,9 +192,8 @@ def snapshot():
             end = date.fromisoformat(latest)
             start = end - timedelta(days=450)
             reported = {day for day, _ in indexed}
-            result['missingDates'] = [
-                day.isoformat() for offset in range(365) if trading_day(day := end - timedelta(days=offset))
-                and day.isoformat() not in reported]
+            result['missingDates'] = sorted(day.isoformat() for day in scheduled_days(historical_start(end), end)
+                                            if day.isoformat() not in reported)
             result['referenceSources'] = [name for name, stamp in extra if not name.startswith('exchange/')]
             for kind, label in (('indices', 'NSE index closes'), ('delivery', 'NSE delivery'),
                                 ('announcements', 'NSE announcements')):
@@ -398,8 +398,9 @@ def run_backtest(params):
     latest = indexed[-1][0]
     try:
         until = min(date.fromisoformat(first(params, 'end') or latest).isoformat(), latest)
-        after = date.fromisoformat(first(params, 'start') or
-                                  (date.fromisoformat(until) - timedelta(days=90 if universe else 365)).isoformat()).isoformat()
+        last_day = date.fromisoformat(until)
+        default_start = last_day - timedelta(days=90) if universe else historical_start(last_day)
+        after = date.fromisoformat(first(params, 'start') or default_start.isoformat()).isoformat()
     except ValueError as error:
         raise ValueError('Enter valid simulation dates.') from error
     if after >= until or (date.fromisoformat(until) - date.fromisoformat(after)).days > 5 * 366:
