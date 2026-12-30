@@ -60,7 +60,7 @@ Deep Research reads the saved data for the selected stock. **Refresh stock data*
 
 The movement view counts advances, dips and unchanged closes against the previous saved NSE session. It shows coverage, a daily pictograph grouped by month, a distribution of daily percentage changes, and monthly returns. Prices use exchange closes without split or dividend adjustments.
 
-The `[deep_research]` section of `config.toml` controls the daily lookback (365 calendar days), the monthly return window (12 months), the default interval sizing mode (`manual` or `auto`), the initial manual interval count (5), and the search window for a baseline close (14 days). Restart NEX after editing the configuration.
+The `[deep_research]` section of `config.toml` controls the daily lookback (five calendar years), the monthly return window (60 months), the default interval sizing mode (`manual` or `auto`), the initial manual interval count (5), and the search window for a baseline close (14 days). Restart NEX after editing the configuration.
 
 ## Nex-Stock show
 
@@ -70,7 +70,7 @@ The scanner uses raw exchange OHLCV, EMA, Wilder RSI/ADX/ATR, and MACD. Relative
 
 The historical replay evaluates completed sessions, checks for a next-session trigger or gap rejection, and applies modeled costs and conservative stop-first handling when a daily candle could reach both the stop and target. Single-stock replays support up to five years of locally indexed reports. Market replays use the EQ universe observed in the saved reports for each date, including delisted names when those reports are available. Market replays are limited to 90 saved sessions per request. Results include a chronological development/holdout split and fixed-rule quarterly forward slices. Market results describe individual setups, so overlapping trades do not produce a portfolio drawdown. Exchange notes and verified intraday data are needed to resolve fills a daily bar cannot establish.
 
-The rebuildable raw-price index is stored in `data/stock-show.sqlite3`. Supply additional official NSE Bhavcopy CSVs under `Database/stock_show/raw/` for longer history. Keep their exchange filenames. Optional CSVs in `Database/stock_show/` extend the analysis:
+Daily equity and benchmark prices are stored in `Database/equity-history.sqlite3`. NEX imports both legacy equity databases at startup and leaves the originals available as backups. Supply additional official NSE Bhavcopy CSVs under `data/stock_show/raw/` for longer history. Keep their exchange filenames. Optional CSVs in `data/stock_show/` extend the analysis:
 
 | File | Columns |
 | --- | --- |
@@ -87,9 +87,9 @@ Use `YYYY-MM-DD` for CSV dates and include a UTC offset on timestamps. Corporate
 
 ## Opportunities and saved history
 
-Open **Opportunities**, enter an ending date in `DD-MM-YYYY`, set a trading-session count from 2 to 365, and select **Analyze**. The default is 21 sessions. The screen can filter by market capitalization and ranks qualifying stocks and sectors by the configured rules. A partial result uses the saved sessions inside the requested period.
+Open **Opportunities**, enter an ending date in `DD-MM-YYYY`, set a trading-session count from 2 to 1,260, and select **Analyze**. The default is 21 sessions. The screen can filter by market capitalization and ranks qualifying stocks and sectors by the configured rules. A partial result uses the saved sessions inside the requested period.
 
-One server thread checks for the latest 365 scheduled trading reports on startup and every five minutes by default. It reuses CSVs under `Database/`, downloads missing scheduled reports, and indexes them in SQLite under `data/`. It writes the daily file count to `runtime_vars.txt` alongside the separate `NSE_HISTORY_LAST_365_DAYS_COMPLETE` coverage flag. Both tabs read these values and show partial results while reports are missing. The latest saved session date stays visible.
+One server thread checks the five-year equity history on startup and every five minutes by default. It reuses recent CSVs under `data/` and fills missing sessions from the current and legacy NSE archives. It retains a recent CSV cache and writes the daily file count to `runtime_vars.txt` alongside the separate `NSE_HISTORY_LAST_FIVE_YEARS_COMPLETE` coverage flag. Both tabs read these values and show partial results while reports are missing. The latest saved session date stays visible.
 
 The worker interval and NSE calendar overrides are in `[history_worker]` in `config.toml`. Update `closed_dates` and `extra_trading_dates` from the applicable NSE Capital Market circulars when the schedule changes.
 
@@ -99,9 +99,9 @@ The decision worksheet stores a thesis, holding period, price scenarios and risk
 
 | Data | Default policy | Cleanup behavior |
 | --- | --- | --- |
-| Daily NSE CSV files in `Database/` | 60 days; maximum 400 files | Expired files are pruned; oldest saved files are removed when over the count limit. |
-| SQLite daily sessions | 30 days after import; maximum 365 sessions | Expired sessions are removed; least recently imported sessions are removed when over the session limit. |
-| JSON snapshots under `data/` | 10 days; maximum 30 files | Pruned at startup and when snapshots are saved or accessed. |
+| Daily NSE CSV files in `data/` | 60 days; maximum 400 files | Expired files are pruned; oldest saved files are removed when over the count limit. |
+| SQLite daily sessions | Five calendar years plus a 45-day baseline buffer | Equity rows expire by trading date. |
+| JSON snapshots under `Database/` | 10 days; maximum 30 files | Pruned at startup and when snapshots are saved or accessed. |
 
 Edit the commented `config.toml` to change the Opportunities defaults, thresholds, result limits, timeouts and retention values. Restart NEX after editing. SQLite and CSV history are shared by users of the same server; worksheet content remains per browser.
 
@@ -133,8 +133,8 @@ NEX can be installed from a compatible browser as a Progressive Web App. Use HTT
 app.py                 Python HTTP server and route assembly
 common/                Shared shell, navigation, styles and PWA assets
 tabs/                  Feature-specific panels, scripts, styles and Python modules
-Database/              Saved NSE daily CSV reports
-data/                  SQLite history and cached JSON snapshots
+data/                  Saved NSE daily CSV reports
+Database/              SQLite history and cached JSON snapshots
 config.toml            Commented Opportunities settings
 requirements.txt       Python dependencies
 launch.sh              Linux, macOS and Termux launcher

@@ -11,7 +11,7 @@ from urllib.parse import quote, urljoin
 from urllib.request import Request, urlopen
 
 from common.json_cache import read_json_cache, write_json_cache
-from common.paths import ROOT
+from common.paths import DATA as DATABASE_DIR, ROOT
 
 sys.path.insert(0, str(ROOT / '.runtime/packages'))
 try:
@@ -19,7 +19,7 @@ try:
 except ImportError as error:
     raise RuntimeError('Run python scripts/setup_research.py to install the research parser.') from error
 
-DATA = ROOT / 'data/research'
+DATA = DATABASE_DIR / 'research'
 BASE = 'https://www.screener.in'
 LOCK = threading.Lock()
 SECTOR_INDICES = {'Nifty FMCG', 'Nifty IT', 'Nifty Bank', 'Nifty Auto', 'Nifty Pharma',

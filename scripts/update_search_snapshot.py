@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
-directory = json.loads((root / 'data/companies.json').read_text(encoding='utf-8'))
+directory = json.loads((root / 'Database/companies.json').read_text(encoding='utf-8'))
 if not directory.get('rows') or not directory.get('fetchedAt'):
     raise ValueError('Fetch a valid NSE directory with stock search before bundling it.')
 path = root / 'tabs/market_leaders/app.js'

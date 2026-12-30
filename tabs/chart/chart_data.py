@@ -32,7 +32,7 @@ def candles(symbol, timeframe='day'):
                     break
         except (OSError, ValueError, KeyError, csv.Error):
             continue
-    return aggregate(daily, timeframe)
+    return aggregate({row['time']: row for row in daily}.values(), timeframe)
 
 
 def indexed_candles(symbol, paths):
@@ -55,13 +55,10 @@ def indexed_candles(symbol, paths):
                     continue
                 if fingerprints.get(day) == fingerprint:
                     verified[day] = path.name
-            if not verified:
-                return [], set()
             rows = db.execute('SELECT day, open, high, low, close, volume FROM daily '
-                              'WHERE symbol = ? AND day BETWEEN ? AND ? ORDER BY day',
-                              (symbol, min(verified), max(verified)))
+                              'WHERE symbol = ? AND open IS NOT NULL ORDER BY day', (symbol,))
             candles = [dict(zip(('time', 'open', 'high', 'low', 'close', 'volume'), row))
-                       for row in rows if row[0] in verified]
+                       for row in rows]
             return candles, set(verified.values())
     except sqlite3.Error:
         return [], set()

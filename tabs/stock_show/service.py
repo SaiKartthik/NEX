@@ -39,6 +39,14 @@ def references():
         value = history.number(row.get('close'))
         if value is not None and value > 0:
             sets['indices'][(row.get('index') or '').strip().upper()][day] = value
+    # Use saved benchmark candles for older replays when the dated report is missing.
+    from tabs.chart.index_data import INDICES, saved_history
+    for key, (_, index, slug) in INDICES.items():
+        bars, _, _ = saved_history(key, DATA / f'chart-{slug}.json')
+        for day, candle in bars.items():
+            close = history.number(candle.get('close'))
+            if close is not None and close > 0:
+                sets['indices'][index].setdefault(day, close)
     for day, row in reference_rows('delivery'):
         pct = history.number(row.get('delivery_percent'))
         quantity = history.number(row.get('delivery_quantity'))

@@ -5,7 +5,7 @@ default_date = ""
 
 # Trading sessions, excluding weekends and exchange holidays. Each session uses one daily report.
 default_trading_days = 21
-max_trading_days = 365
+max_trading_days = 1260
 
 # Default market cap threshold in rupees crore. Use 0 to include any size.
 default_market_cap_crore = 10000
@@ -30,22 +30,19 @@ progress_timeout_seconds = 65
 csv_days = 60
 csv_files = 400
 
-# SQLite sessions expire after this age or when the session count exceeds its limit.
-# When the limit is exceeded, the least recently imported session is removed.
-sqlite_days = 30
-sqlite_sessions = 365
+# The shared equity SQLite database retains five calendar years and a baseline buffer.
 
 [stock_research]
-# Calendar days of NSE bulk and block deals, including today in India (1–365).
-deals_lookback_days = 365
+# Calendar days of NSE bulk and block deals, limited to five calendar years.
+deals_lookback_days = 1830
 
 [deep_research]
-# Trailing calendar days for daily movement and the frequency chart (1–365).
-lookback_days = 365
+# Trailing calendar years for daily movement and the frequency chart.
+lookback_years = 5
 
-# Number of calendar months in Monthly Returns, including the current month (1–12).
+# Number of calendar months in Monthly Returns, including the current month (1–60).
 # Each month card also includes any saved daily movements in the lookback window.
-monthly_return_months = 12
+monthly_return_months = 60
 
 # Start the histogram in "manual" or "auto" interval sizing mode.
 default_interval_sizing = "auto"

@@ -58,7 +58,7 @@ class OpportunityTests(unittest.TestCase):
             self.assertAlmostEqual(result['rows'][0]['change'],10)
             self.assertFalse(opportunities.screen(cutoff=date(2020,1,3),sessions=3)['rows'])
             self.assertEqual(opportunities.session_count('365'), 365)
-            for count in ('', '1', '366', '2.5'):
+            for count in ('', '1', str(opportunities.MAX_ANALYSIS_SESSIONS + 1), '2.5'):
                 with self.assertRaises(ValueError):
                     opportunities.session_count(count)
 
@@ -87,30 +87,13 @@ class OpportunityTests(unittest.TestCase):
             self.assertEqual(len(list(root.glob('BhavCopy*.csv'))), 400)
             self.assertTrue(unrelated.exists())
 
-    def test_sqlite_retention_expires_and_limits_sessions(self):
+    def test_sqlite_retention_preserves_five_years_and_baseline(self):
         with tempfile.TemporaryDirectory() as directory, patch.object(opportunities, 'DB', Path(directory)/'history.sqlite3'):
-            now = datetime(2025, 1, 31, tzinfo=timezone.utc)
-            first_session = date(2020, 1, 1)
-            session_limit = opportunities.MAX_SQLITE_SESSIONS
-            least_recent_import = (first_session + timedelta(days=session_limit)).isoformat()
+            now = datetime(2026, 12, 30, tzinfo=timezone.utc)
+            for day in ('2021-10-31', '2021-12-29', '2021-12-31'):
+                opportunities.import_csv('SYMBOL,SERIES,CLOSE\nABC,EQ,100', day)
+            self.assertEqual(opportunities.prune_sqlite_history(now), 1)
             with closing(sqlite3.connect(opportunities.DB)) as connection:
-                connection.execute(opportunities.SCHEMA)
-                rows = []
-                for index in range(session_limit + 1):
-                    trading_day = (first_session + timedelta(days=index)).isoformat()
-                    imported = (now - timedelta(minutes=index)).isoformat()
-                    rows.append((trading_day, 'A', 'EQ', 100, 1, 2, imported))
-                # Retention is measured from import time, even for old trading dates.
-                age_limit = timedelta(days=opportunities.RETENTION['sqlite_days'])
-                rows.append(('2019-01-01', 'OLD', 'EQ', 100, 1, 2,
-                             (now - age_limit).isoformat()))
-                connection.executemany('INSERT INTO prices VALUES (?,?,?,?,?,?,?)', rows)
-                connection.commit()
-            self.assertEqual(opportunities.prune_sqlite_history(now), 2)
-            with closing(sqlite3.connect(opportunities.DB)) as connection:
-                remaining = {row[0] for row in connection.execute('SELECT DISTINCT date FROM prices')}
-                self.assertEqual(len(remaining), session_limit)
-                self.assertNotIn('2019-01-01', remaining)
-                self.assertNotIn(least_recent_import, remaining)
-                self.assertIn(first_session.isoformat(), remaining)
+                remaining = {row[0] for row in connection.execute('SELECT date FROM prices')}
+            self.assertEqual(remaining, {'2021-12-29', '2021-12-31'})
             self.assertEqual(opportunities.prune_sqlite_history(now), 0)

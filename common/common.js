@@ -234,9 +234,9 @@ function renderHistoryStatus(box, status) {
   box.hidden = false;
   box.classList.toggle('stale', !status?.complete || status.filesComplete === false);
   if (!status || status.checking) {
-    box.textContent = 'The 365-day history check is pending. Showing the saved data available.';
+    box.textContent = 'The five-year history check is pending. Showing the saved data available.';
   } else if (status.complete) {
-    box.textContent = 'NSE history is complete for the last 365 calendar days.';
+    box.textContent = 'The five-year NSE history check found all scheduled sessions.';
   } else {
     const missingDates = status.missingDates.slice(-5).map(formatDateText).join(', ');
     const more = status.missingDates.length > 5 ? ' and earlier dates' : '';

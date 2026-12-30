@@ -10,10 +10,11 @@ from datetime import date, datetime
 
 from common.history_status import trading_day
 from common.nse_updates import REPORT_SECONDS, in_report_window
-from tabs.stock_show.history import EXTRA, IST
+from common.paths import DATA
+from tabs.stock_show.history import IST
 from tabs.stock_show.sources import fetch
 
-DB = EXTRA / 'institutional-flows.sqlite3'
+DB = DATA / 'stock_show' / 'institutional-flows.sqlite3'
 LATEST = 'https://www.nseindia.com/api/fiidiiTradeReact'
 ARCHIVE = 'https://chartmine.ai/open-data/files/fii-dii-daily.csv'
 FIELDS = ('fii_buy', 'fii_sell', 'fii_net', 'dii_buy', 'dii_sell', 'dii_net')

@@ -14,7 +14,7 @@ STATUS_FILE = ROOT / 'runtime_vars.txt'
 SETTINGS = CONFIG.get('history_worker', {})
 CLOSED_DATES = set(SETTINGS.get('closed_dates', []))
 EXTRA_TRADING_DATES = set(SETTINGS.get('extra_trading_dates', []))
-COMPLETE_KEY = 'NSE_HISTORY_LAST_365_DAYS_COMPLETE'
+COMPLETE_KEY = 'NSE_HISTORY_LAST_FIVE_YEARS_COMPLETE'
 
 
 def trading_day(day):
@@ -42,10 +42,33 @@ def target_report_days(end):
             if trading_day(day := end - timedelta(days=offset))}
 
 
+def scheduled_days(start, end):
+    """Use dated benchmark sessions where the archive covers the calendar."""
+    days = {day for offset in range((end - start).days + 1)
+            if trading_day(day := end - timedelta(days=offset))}
+    if not opportunities.DB.is_file():
+        return days
+    uri = opportunities.DB.resolve().as_uri() + '?mode=ro'
+    with closing(sqlite3.connect(uri, uri=True)) as db:
+        db.execute('BEGIN')
+        window = db.execute("SELECT window_start FROM index_windows WHERE symbol='NIFTY50'").fetchone()
+        if not window:
+            return days
+        first = max(start, date.fromisoformat(window[0]))
+        last = db.execute("SELECT MAX(day) FROM index_candles WHERE symbol='NIFTY50'").fetchone()[0]
+        if not last:
+            return days
+        last = min(end, date.fromisoformat(last))
+        benchmark = {date.fromisoformat(row[0]) for row in db.execute(
+            "SELECT day FROM index_candles WHERE symbol='NIFTY50' AND day BETWEEN ? AND ?",
+            (first.isoformat(), last.isoformat()))}
+    return {day for day in days if not first <= day <= last} | benchmark | {
+        day for day in EXTRA_TRADING_DATES if start <= day <= end}
+
+
 def coverage(end):
-    start = end - timedelta(days=364)
-    expected = {day.isoformat() for offset in range(365)
-                if trading_day(day := end - timedelta(days=offset))}
+    start = opportunities.historical_start(end)
+    expected = {day.isoformat() for day in scheduled_days(start, end)}
     with closing(sqlite3.connect(opportunities.DB.resolve().as_uri() + '?mode=ro', uri=True)) as db:
         saved = {row[0] for row in db.execute(
             'SELECT DISTINCT date FROM prices WHERE date BETWEEN ? AND ? AND series = ?',
@@ -106,9 +129,8 @@ def read_status():
 def initialize():
     # WAL lets the worker commit new reports while requests hold read snapshots.
     opportunities.DB.parent.mkdir(parents=True, exist_ok=True)
-    with closing(sqlite3.connect(opportunities.DB)) as db:
-        db.execute('PRAGMA journal_mode=WAL')
-        db.execute(opportunities.SCHEMA)
+    from common.equity_store import initialize as initialize_equities
+    initialize_equities()
     write_status(coverage(datetime.now(opportunities.IST).date()))
 
 
@@ -123,11 +145,10 @@ def run(stop):
             start, end, month_starts = history_period()
             padding = research_setting('baseline_padding_days', 14, 1, 31)
             target_days = target_report_days(end)
-            earliest = min(min(target_days), end - timedelta(days=364), month_starts[0],
+            earliest = min(min(target_days), opportunities.historical_start(end), month_starts[0],
                            start - timedelta(days=padding))
-            days = {day for offset in range((end - earliest).days + 1)
-                    if trading_day(day := end - timedelta(days=offset))}
-            opportunities.prune_sqlite_history(compact=False)
+            days = scheduled_days(earliest, end) | target_days
+            opportunities.prune_sqlite_history()
             write_status(coverage(end))
             _, warning, _ = opportunities.sync_history(end, None, start=earliest, scheduled_days=days,
                                                        required_csv_days=target_days)

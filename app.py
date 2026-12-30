@@ -468,9 +468,8 @@ if __name__ == '__main__':
     parser.add_argument('--host', default='127.0.0.1', help='Bind address (default: 127.0.0.1)')
     args = parser.parse_args()
     dashboard_response()
-    from tabs.opportunities.opportunities import prune_csv_cache, prune_sqlite_history
+    from tabs.opportunities.opportunities import prune_csv_cache
     prune_csv_cache()
-    prune_sqlite_history()
     try:
         server = LocalServer((args.host, args.port), Handler)
     except OSError as error:
