@@ -111,6 +111,7 @@ def opportunity_settings():
     """Return the analysis defaults used by the browser and API."""
     return {
         'date': analysis_date(SETTINGS['default_date'] or None).isoformat(),
+        'period': SETTINGS.get('default_period', '5y'),
         'days': session_count(),
         'maxDays': MAX_ANALYSIS_SESSIONS,
         'minMarketCap': market_cap_threshold(DEFAULT_MARKET_CAP),
@@ -347,10 +348,11 @@ def sync_history(cutoff, sessions, *, start=None, on_progress=None, db=None, all
 
 
 def screen(min_turnover=SETTINGS['min_average_turnover_rupees'], *, cutoff=None, sessions=SESSIONS,
-           min_market_cap=None, db=None, on_progress=None, partial_since=None):
+           min_market_cap=None, db=None, on_progress=None, partial_since=None, calendar_window=False):
     db = DB if db is None else db
     cutoff = cutoff or analysis_date()
-    sessions = session_count(sessions)
+    if not calendar_window:
+        sessions = session_count(sessions)
     empty = {'rows': [], 'topStocks': [], 'sectors': [], 'sessions': 0, 'requiredSessions': sessions, 'asOf': None, 'warning': 'No NSE history available for this date. Check the download message and try again.'}
     if not db.exists():
         return empty
@@ -358,7 +360,8 @@ def screen(min_turnover=SETTINGS['min_average_turnover_rupees'], *, cutoff=None,
         connection.execute('BEGIN')
         dates = [r[0] for r in connection.execute(
             'SELECT DISTINCT date FROM prices WHERE date BETWEEN ? AND ? ORDER BY date DESC LIMIT ?',
-            (partial_since.isoformat() if partial_since else '0001-01-01', cutoff.isoformat(), sessions))]
+            (partial_since.isoformat() if partial_since else '0001-01-01', cutoff.isoformat(),
+             -1 if calendar_window else sessions))]
         if not dates:
             return empty
         latest = dates[0]
@@ -397,7 +400,7 @@ def screen(min_turnover=SETTINGS['min_average_turnover_rupees'], *, cutoff=None,
     sectors = [{'name': name, 'gainers': count} for name, count in
                sorted(counts.items(), key=lambda item: (-item[1], item[0]))]
     return {'rows': results[:SETTINGS['result_limit']], 'topStocks': results[:SETTINGS['top_stock_limit']], 'sectors': sectors,
-            'matches': len(results), 'sessions': len(dates), 'requiredSessions': sessions, 'asOf': latest,
+            'matches': len(results), 'sessions': len(dates), 'requiredSessions': sessions, 'asOf': latest, 'fromDate': dates[-1],
             'source': SOURCE, 'warning': warning,
             'method': f'Price change from the first to last of {used_sessions} saved trading days ({used_sessions-1} intervals). Positive returns and average daily traded value of at least ₹{min_turnover / 10_000_000:g} crore. Unadjusted prices exclude dividends and corporate actions.'}
 

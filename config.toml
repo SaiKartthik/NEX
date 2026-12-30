@@ -7,6 +7,8 @@ beta = false
 beta = true
 
 [opportunities]
+# Default period shown in the dashboard. Use "sessions" for a custom trading-day count.
+default_period = "5y"
 # Default ending date in YYYY-MM-DD. Leave blank to use today's date in India.
 default_date = ""
 

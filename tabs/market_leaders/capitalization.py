@@ -10,7 +10,7 @@ from tabs.market_leaders.market import market_caps
 from tabs.opportunities.opportunities import analysis_date
 from tabs.opportunities.reference_data import CAP_SOURCE, fetch_market_caps
 
-PERIODS = ('1d', '1w', '1m', '3m', '6m', '12m')
+PERIODS = ('1d', '1w', '1m', '3m', '6m', '12m', '60m')
 
 
 def target_date(end, period):
@@ -34,7 +34,7 @@ def historical_report(target):
             if error.code in (404, 410):
                 continue
             raise
-        if not values:
+        if not values and not prices:
             raise ValueError('Empty NSE report')
         return day, values, prices
     raise ValueError('Comparison report missing')
@@ -63,6 +63,7 @@ def compare(period):
         rows.append(dict(symbol=symbol, series=series, current=current, prior=prior, change=change,
                          price=price, priceChange=price_change))
     return dict(rows=rows, asOf=end.isoformat(), target=target.isoformat(),
-                fromDate=start.isoformat() if start else None,
+                fromDate=start.isoformat() if start and previous else None,
+                priceFromDate=start.isoformat() if start and earlier_prices else None,
                 saved=end < analysis_date(), source=f'{CAP_SOURCE}PR{end:%d%m%y}.zip',
                 priorSource=f'{CAP_SOURCE}PR{start:%d%m%y}.zip' if start else None)

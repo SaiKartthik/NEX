@@ -333,7 +333,9 @@ async function loadComparison() {
     status.textContent = data.saved ? 'Saved NSE close · ' : 'NSE close · ';
     if (data.fromDate) status.append(capReportLink(data.fromDate, data.priorSource), ' → ');
     status.append(capReportLink(data.asOf, data.source));
-    if (!data.fromDate) status.append(' · Earlier report unavailable. Refresh to retry.');
+    if (!data.fromDate && data.priceFromDate) {
+      status.append(' · Historical market cap unavailable · Price comparison from ', capReportLink(data.priceFromDate, data.priorSource));
+    } else if (!data.fromDate) status.append(' · Earlier report unavailable. Refresh to retry.');
     else if (data.target !== data.fromDate) status.append(' · Prior session used for ' + formatDateText(data.target));
     capRows = data.rows;
     filterCaps();
