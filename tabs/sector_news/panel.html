@@ -1,5 +1,4 @@
-<section id="sector-news-deck" hidden>
-  <header class="deck-toolbar"><div class="deck-heading"><h1>Sector News</h1><button type="button" class="secondary info-trigger" aria-label="About Sector News" popovertarget="news-help">i</button></div></header>
+<section id="sector-news-deck" aria-label="Sector News" hidden>
 <div id="news-help" class="info-popover" popover role="dialog" aria-labelledby="news-help-title">
   <div class="info-popover-heading"><h2 id="news-help-title">About Sector News</h2><button type="button" class="secondary info-trigger" aria-label="Close information" popovertarget="news-help" popovertargetaction="hide" autofocus>&times;</button></div>
   <p>Follow company and industry developments, grouped into events and compared with saved NSE sessions.</p>
@@ -18,10 +17,26 @@
   <div id="news-results" hidden>
     <section class="stock-search-panel intelligence-card"><h2>Period summary</h2><p id="news-summary"></p><p id="news-feeds"></p></section>
     <div class="news-distributions">
-      <section class="stock-search-panel"><h2>Indicative sentiment</h2><p>Article counts</p><ul id="news-sentiment"></ul></section>
-      <section class="stock-search-panel"><h2>Event categories</h2><p>Distinct events</p><ul id="news-categories"></ul></section>
-      <section class="stock-search-panel"><h2>Company mentions</h2><p>Distinct events per company</p><ul id="news-companies"></ul></section>
-      <section class="stock-search-panel"><h2>Common industry developments</h2><p>Distinct events per term</p><ul id="news-topics"></ul></section>
+      <section class="stock-search-panel"><div class="section-heading-info"><h2>Indicative sentiment</h2><button type="button" class="secondary info-trigger" aria-label="About indicative sentiment" popovertarget="news-sentiment-help">i</button></div>
+        <div id="news-sentiment-help" class="info-popover" popover role="dialog" aria-labelledby="news-sentiment-help-title">
+          <div class="info-popover-heading"><h2 id="news-sentiment-help-title">Indicative sentiment</h2><button type="button" class="secondary info-trigger" aria-label="Close information" popovertarget="news-sentiment-help" popovertargetaction="hide" autofocus>&times;</button></div>
+          <p>Counts represent articles by their rule-based sentiment label.</p>
+        </div><ul id="news-sentiment"></ul></section>
+      <section class="stock-search-panel"><div class="section-heading-info"><h2>Event categories</h2><button type="button" class="secondary info-trigger" aria-label="About event categories" popovertarget="news-categories-help">i</button></div>
+        <div id="news-categories-help" class="info-popover" popover role="dialog" aria-labelledby="news-categories-help-title">
+          <div class="info-popover-heading"><h2 id="news-categories-help-title">Event categories</h2><button type="button" class="secondary info-trigger" aria-label="Close information" popovertarget="news-categories-help" popovertargetaction="hide" autofocus>&times;</button></div>
+          <p>Counts represent distinct events after similar articles are grouped.</p>
+        </div><ul id="news-categories"></ul></section>
+      <section class="stock-search-panel"><div class="section-heading-info"><h2>Company mentions</h2><button type="button" class="secondary info-trigger" aria-label="About company mentions" popovertarget="news-companies-help">i</button></div>
+        <div id="news-companies-help" class="info-popover" popover role="dialog" aria-labelledby="news-companies-help-title">
+          <div class="info-popover-heading"><h2 id="news-companies-help-title">Company mentions</h2><button type="button" class="secondary info-trigger" aria-label="Close information" popovertarget="news-companies-help" popovertargetaction="hide" autofocus>&times;</button></div>
+          <p>Each company is counted once per event that mentions it.</p>
+        </div><ul id="news-companies"></ul></section>
+      <section class="stock-search-panel"><div class="section-heading-info"><h2>Common industry developments</h2><button type="button" class="secondary info-trigger" aria-label="About common industry developments" popovertarget="news-topics-help">i</button></div>
+        <div id="news-topics-help" class="info-popover" popover role="dialog" aria-labelledby="news-topics-help-title">
+          <div class="info-popover-heading"><h2 id="news-topics-help-title">Common industry developments</h2><button type="button" class="secondary info-trigger" aria-label="Close information" popovertarget="news-topics-help" popovertargetaction="hide" autofocus>&times;</button></div>
+          <p>Each term is counted once per event that mentions it.</p>
+        </div><ul id="news-topics"></ul></section>
     </div>
     <section><h2>News timeline</h2><div id="news-timeline" class="news-timeline"></div></section>
     <section class="table-panel">

@@ -10,8 +10,6 @@ from tabs.opportunities.opportunities import CSV_DIR
 def candles(symbol, timeframe='day'):
     if not re.fullmatch(r'[A-Z0-9][A-Z0-9&.\-]{0,29}', symbol):
         raise ValueError('Enter a valid NSE symbol.')
-    if timeframe not in ('day', 'week', 'month'):
-        raise ValueError('Timeframe must be day, week, or month.')
     daily = []
     for path in sorted(CSV_DIR.glob('BhavCopy_NSE_CM_0_0_0_*_F_0000.csv')):
         try:
@@ -28,7 +26,14 @@ def candles(symbol, timeframe='day'):
                     break
         except (OSError, ValueError, KeyError, csv.Error):
             continue
-    daily.sort(key=lambda row: row['time'])
+    return aggregate(daily, timeframe)
+
+
+def aggregate(daily, timeframe):
+    """Group dated daily bars without filling holidays or missing sessions."""
+    if timeframe not in ('day', 'week', 'month'):
+        raise ValueError('Timeframe must be day, week, or month.')
+    daily = sorted(daily, key=lambda row: row['time'])
     if timeframe == 'day':
         return daily
     grouped = []

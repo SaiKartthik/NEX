@@ -90,8 +90,14 @@
     }
     el('timeline').replaceChildren(...(timeline.length ? timeline.map(timelineEvent) : [make('p', 'No matching dated coverage.')]));
     el('market-note').textContent = market.note;
-    el('market-empty').textContent = market.observations.length ? '' : 'No matching local NSE sessions for these articles. Analyze the relevant trading dates in Opportunities to save daily reports.';
-    el('market-empty').hidden = Boolean(market.observations.length);
+    const marketEmpty = el('market-empty');
+    marketEmpty.replaceChildren();
+    marketEmpty.hidden = Boolean(market.observations.length);
+    if (!market.observations.length) {
+      const link = make('a', 'Opportunities');
+      link.href = '#opportunities';
+      marketEmpty.append('No saved NSE sessions match these articles. Analyze the relevant trading dates in ', link, '.');
+    }
     const rows = market.observations.map(row => {
       const entry = make('tr');
       entry.append(...[`${formatDateText(row.date)} (vs ${formatDateText(row.previousDate)})`, row.events,
@@ -159,26 +165,32 @@
     }
   }
 
-  el('form').addEventListener('submit', analyze);
-  window.addEventListener('hashchange', applyStockLink);
-  applyStockLink();
-  fetch('/api/sector-news/sectors').then(response => {
-    if (!response.ok) throw new Error('Sector filters are temporarily unavailable.');
-    return response.json();
-  }).then(data => {
-    for (const sector of data.sectors) el('sector').add(new Option(sector, sector));
-    filtersLoaded = true;
-    engineReady = data.ready !== false;
-    el('load').disabled = !engineReady;
-    if (!engineReady) {
-      el('status').textContent = data.message;
+  let filtersRequest;
+  function openSectorNews() {
+    if (location.hash.split('/')[0] !== '#sector-news') return;
+    if (filtersLoaded) {
+      applyStockLink();
+      return;
+    }
+    if (filtersRequest) return;
+    filtersRequest = fetch('/api/sector-news/sectors').then(response => {
+      if (!response.ok) throw new Error('Sector filters are temporarily unavailable.');
+      return response.json();
+    }).then(data => {
+      for (const sector of data.sectors) el('sector').add(new Option(sector, sector));
+      filtersLoaded = true;
+      engineReady = data.ready !== false;
+      el('load').disabled = !engineReady;
+      el('status').textContent = engineReady ? 'Choose a period to analyze available news.' : data.message;
+      el('status').classList.toggle('stale', !engineReady);
+      if (location.hash.split('/')[0] === '#sector-news') applyStockLink();
+    }).catch(() => {
+      el('status').textContent = 'Sector filters are unavailable. Reopen Sector News to retry.';
       el('status').classList.add('stale');
       el('load').disabled = true;
-    }
-    applyStockLink();
-  }).catch(() => {
-    el('status').textContent = 'Sector filters are unavailable. Restart NEX and reload this page.';
-    el('status').classList.add('stale');
-    el('load').disabled = true;
-  });
+    }).finally(() => { filtersRequest = null; });
+  }
+  el('form').addEventListener('submit', analyze);
+  window.addEventListener('hashchange', openSectorNews);
+  openSectorNews();
 })();

@@ -3,7 +3,25 @@
 const oEl = id => document.getElementById(id);
 const oMoney = n => '₹' + new Intl.NumberFormat('en-IN',{maximumFractionDigits:2}).format(n);
 let opportunitySettings;
-function oNotice(text, error=false) { oEl('opportunities-notice').textContent=formatDateText(text); oEl('opportunities-notice').classList.toggle('stale',error); }
+let coverageRevision = 0;
+function oNotice(text, error=false) {
+  const notice = oEl('opportunities-notice');
+  notice.textContent = formatDateText(text);
+  notice.hidden = !text;
+  notice.classList.toggle('stale', error);
+}
+
+function showOpportunityCoverage(status) {
+  coverageRevision++;
+  renderHistoryStatus(oEl('opportunities-history-status'), status);
+  const trigger = oEl('opportunities-coverage-trigger');
+  if (!trigger) return;
+  const state = historyCoverageState(status);
+  const label = 'NSE history ' + state;
+  trigger.dataset.coverage = state;
+  trigger.title = label;
+  trigger.setAttribute('aria-label', label + '. Open history coverage.');
+}
 async function loadOpportunities() {
   const button=oEl('opportunities-refresh');
   if (button.disabled) return;
@@ -106,7 +124,7 @@ async function readOpportunities(path) {
   }
 }
 function renderOpportunities(data) {
-    renderHistoryStatus(oEl('opportunities-history-status'), data.historyStatus);
+    showOpportunityCoverage(data.historyStatus);
     const stocks=data.rows;
     const topSectors=data.sectors.filter(sector=>sector.name!=='Unclassified').slice(0,opportunitySettings.topSectors);
     oEl('opportunities-history').textContent=`Analyzed date: ${formatDateText(data.requestedDate)} · Latest session used: ${formatDateText(data.asOf)||'unavailable'} · ${data.sessions} of ${data.requiredSessions} requested sessions · Showing ${stocks.length} of ${data.matches||0} matches`;
@@ -155,30 +173,38 @@ function renderOpportunities(data) {
     }
     oEl('opportunities-empty').hidden=stocks.length>0;
     oEl('opportunities-empty').textContent=data.sessions<data.requiredSessions?'More daily reports are needed. Check the download message above.':'No stocks meet the current screen.';
-    oNotice(data.warning||'Screen updated from saved NSE reports.',Boolean(data.warning));
+    oNotice(data.warning || '', Boolean(data.warning));
     if (topSectors.length) observeAnalysisEntrance(oEl('opportunities-sectors'));
     if (stocks.length) observeAnalysisEntrance(oEl('opportunities-results'));
 }
-function showOpportunitiesHistoryStatus() {
-  if (location.hash.split('/')[0] === '#opportunities') {
-    loadHistoryStatus(oEl('opportunities-history-status'));
-  }
+let settingsRequest;
+function loadOpportunitySettings() {
+  if (opportunitySettings || settingsRequest) return;
+  settingsRequest = fetch('/api/opportunities/settings', {cache:'no-store'}).then(response=>{
+    if (!response.ok) throw Error('Settings unavailable');
+    return response.json();
+  }).then(settings=>{
+    opportunitySettings=settings;
+    oEl('opportunities-date').value=formatDateText(settings.date);
+    oEl('opportunities-days').value=settings.days;
+    oEl('opportunities-days').max=settings.maxDays;
+    oEl('opportunities-market-cap').value=settings.minMarketCap;
+    oEl('opportunities-turnover').textContent=oMoney(settings.minTurnover);
+    oEl('opportunities-sector-title').textContent=`Top ${settings.topSectors} sectors by number of gainers`;
+    oEl('opportunities-refresh').disabled=false;
+    oNotice('');
+  }).catch(()=>oNotice('Analysis settings could not load. Reopen Opportunities to retry.',true))
+    .finally(()=>{ settingsRequest = null; });
 }
-window.addEventListener('hashchange', showOpportunitiesHistoryStatus);
-showOpportunitiesHistoryStatus();
-fetch('/api/opportunities/settings', {cache:'no-store'}).then(response=>{
-  if (!response.ok) throw Error('Settings unavailable');
-  return response.json();
-}).then(settings=>{
-  opportunitySettings=settings;
-  oEl('opportunities-date').value=formatDateText(settings.date);
-  oEl('opportunities-days').value=settings.days;
-  oEl('opportunities-days').max=settings.maxDays;
-  oEl('opportunities-market-cap').value=settings.minMarketCap;
-  oEl('opportunities-turnover').textContent=oMoney(settings.minTurnover);
-  oEl('opportunities-sector-title').textContent=`Top ${settings.topSectors} sectors by number of gainers`;
-  oEl('opportunities-refresh').disabled=false;
-}).catch(()=>oNotice('Analysis settings could not load. Restart NEX and reload the page.',true));
+async function openOpportunities() {
+  if (location.hash.split('/')[0] !== '#opportunities') return;
+  loadOpportunitySettings();
+  const revision = ++coverageRevision;
+  const status = await fetchHistoryStatus();
+  if (revision === coverageRevision) showOpportunityCoverage(status);
+}
+window.addEventListener('hashchange', openOpportunities);
+openOpportunities();
 oEl('opportunities-date-form').addEventListener('input', ()=>{
   oEl('opportunities-history').textContent='Select Analyze to run with these settings.';
   oEl('opportunities-results').hidden=true;

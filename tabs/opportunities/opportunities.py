@@ -259,7 +259,8 @@ def fetch_and_index_day(day, db, destination, deadline, on_progress, available, 
     text = download_day(day, allow_network=time.monotonic() < deadline, on_download=report_download)
     if text is None:
         if downloaded:
-            ttl = 900 if day >= datetime.now(IST).date() - timedelta(days=1) else 86400
+            recent_retry = max(300, int(CONFIG.get('nse_updates', {}).get('daily_report_seconds', 300)))
+            ttl = recent_retry if day >= datetime.now(IST).date() - timedelta(days=1) else 86400
             MISSING_ARCHIVES[day] = time.monotonic() + ttl
             if len(MISSING_ARCHIVES) > 512:
                 del MISSING_ARCHIVES[next(iter(MISSING_ARCHIVES))]

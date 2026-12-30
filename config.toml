@@ -58,6 +58,18 @@ baseline_padding_days = 14
 
 # Downloads share the Opportunities time budget, progress timeout, and retention settings.
 
+[nse_updates]
+# Poll public index quotes and gainers once per minute during the cash session.
+market_snapshot_seconds = 60
+# Check published market-cap, 52-week high, benchmark close, and FII/DII reports after the close.
+daily_report_seconds = 300
+# Refresh current and upcoming IPO feeds during trading-day publication hours.
+ipo_seconds = 600
+# All windows use India Standard Time. Keep special-session dates in history_worker.
+snapshot_start = 09:15:00
+snapshot_end = 15:45:00
+report_start = 15:30:00
+
 [history_worker]
 # Seconds between checks of the shared NSE history.
 check_interval_seconds = 300

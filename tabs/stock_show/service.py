@@ -11,6 +11,7 @@ from threading import Lock, RLock, Thread
 from common.history_status import trading_day
 from common.json_cache import read_json_cache
 from common.paths import DATA
+from tabs.opportunities.reference_data import cached_reference, fetch_market_caps
 from tabs.stock_show import backtest, engine, history, sources
 
 SCAN_LOCK = RLock()
@@ -119,6 +120,34 @@ def evaluate(rows, refs, *, historical=False):
     return result
 
 
+def market_signals(rows):
+    """Pick one candidate per direction from the complete indexed session."""
+    minimum = engine.RATING_BANDS[2][0]
+    leaders = {'long': None, 'short': None}
+
+    def consider(direction, stock, score, reason):
+        if score['points'] < minimum:
+            return
+        previous = leaders[direction]
+        rank = (-score['points'], -score['coverage'], stock['symbol'])
+        if previous and rank >= (-previous['points'], -previous['coverage'], previous['symbol']):
+            return
+        leaders[direction] = {key: stock[key] for key in ('symbol', 'name', 'day', 'price')}
+        leaders[direction].update(points=score['points'], coverage=score['coverage'], reason=reason)
+
+    for stock in rows:
+        if stock['abnormal']:
+            continue
+        bullish = [strategy for strategy in stock['strategies'] if strategy in engine.STRATEGIES[:4]]
+        if bullish and stock['plan']['valid']:
+            consider('long', stock, stock['score'], ' · '.join(bullish))
+        if (stock['support'] is not None and stock['price'] < stock['support']
+                and stock['change'] is not None and stock['change'] < 0
+                and (stock['turnover'] or 0) >= 10_000_000):
+            consider('short', stock, engine.short_watch(stock)['score'], 'Closed below prior 10-session support')
+    return leaders
+
+
 def snapshot():
     """Cache one market scan keyed by source changes, without storing all candles in memory."""
     global SCAN
@@ -172,6 +201,7 @@ def snapshot():
                     continue
                 result['rows'].append(evaluate(rows, refs))
             result['rows'].sort(key=lambda item: (-item['score']['points'], -item['score']['coverage'], item['symbol']))
+        result['signals'] = market_signals(result['rows'])
         SCAN = ((indexed, extra, failures), result)
         return result
 
@@ -215,7 +245,8 @@ def scan(params, data=None):
                 context['disclosures'].append(item)
                 seen.add(key)
         context['disclosures'] = sorted(context['disclosures'], key=lambda item: item['date'], reverse=True)[:20]
-        return {'stock': selected, 'events': history.published_events(symbol, as_of, records),
+        return {'stock': selected, 'shortWatch': engine.short_watch(selected), 'ratingBands': engine.RATING_BANDS,
+                'events': history.published_events(symbol, as_of, records),
                 'context': context, 'source': history.SOURCE}
     search = first(params, 'q').strip().upper()[:80]
     sector, strategy = first(params, 'sector'), first(params, 'strategy')
@@ -223,6 +254,7 @@ def scan(params, data=None):
     low = numeric_filter(params, 'minPrice')
     high = numeric_filter(params, 'maxPrice', default=1e15)
     volume = numeric_filter(params, 'minVolume')
+    min_cap = numeric_filter(params, 'minMarketCap')
     reward = numeric_filter(params, 'minRewardRisk')
     column_symbol = first(params, 'columnSymbol').strip().upper()[:80]
     company = first(params, 'columnCompany').strip().upper()[:80]
@@ -247,6 +279,18 @@ def scan(params, data=None):
                 and row['price'] >= column_price and row['volume'] >= column_volume
                 and row['score']['points'] >= column_score
                 and (column_reward is None or row['plan'].get('valid') and row['plan']['riskReward'] >= column_reward)]
+    cap_warning = None
+    if min_cap and selected:
+        day = data['asOf']
+        caps, _ = cached_reference('caps', day, lambda: fetch_market_caps(day))
+        if not caps:
+            cap_warning = 'The NSE market-cap report for this session is unavailable. Retry or clear the market-cap filter.'
+        else:
+            missing = sum(row['symbol'] not in caps for row in selected)
+            if missing:
+                cap_warning = f'{missing} otherwise matching stocks had no reported NSE market cap for this session.'
+        selected = [row for row in selected if caps.get(row['symbol'], 0) >= min_cap]
+
     def day_change(row):
         change = row['change']
         return -change if change is not None else float('inf')
@@ -258,6 +302,7 @@ def scan(params, data=None):
     metadata = {key: value for key, value in data.items() if key != 'rows'}
     fields = ('symbol', 'name', 'price', 'change', 'volume', 'relativeVolume', 'sector', 'strategies')
     return {**metadata, 'scanned': len(all_rows), 'matches': len(selected), 'page': 1, 'pageSize': size,
+            'marketCapWarning': cap_warning,
             'sectors': sorted({row['sector'] or 'Unclassified' for row in all_rows}),
             'rows': [{**{key: row[key] for key in fields},
                       'score': {key: row['score'][key] for key in ('points', 'coverage', 'band')},

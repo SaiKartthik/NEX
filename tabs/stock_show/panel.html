@@ -13,6 +13,50 @@
     <p id="show-scan-summary"></p>
     <p id="show-coverage"></p>
   </div>
+  <section class="show-signals" aria-label="NEX signals">
+    <article class="show-signal" data-signal="long">
+      <div class="section-heading-info"><h2>NEX Long Signal</h2><button type="button" class="secondary info-trigger" aria-label="About NEX Long Signal" popovertarget="show-long-signal-help">i</button></div>
+      <div id="show-long-signal" aria-live="polite"><p>Waiting for the NSE scan.</p></div>
+      <div id="show-long-signal-help" class="info-popover" popover role="dialog" aria-labelledby="show-long-signal-title">
+        <div class="info-popover-heading"><h2 id="show-long-signal-title">How NEX picks the long signal</h2><button type="button" class="secondary info-trigger" aria-label="Close long signal help" popovertarget="show-long-signal-help" popovertargetaction="hide" autofocus>&times;</button></div>
+        <p>The tile shows the highest-scoring stock in the saved NSE session that reaches Developing setup or higher, has a bullish strategy, and meets the paper plan’s risk rules. Scanner filters apply to the table below.</p>
+      </div>
+    </article>
+    <article class="show-signal" data-signal="short">
+      <div class="section-heading-info"><h2>NEX Short Signal</h2><button type="button" class="secondary info-trigger" aria-label="About NEX Short Signal" popovertarget="show-short-signal-help">i</button></div>
+      <div id="show-short-signal" aria-live="polite"><p>Waiting for the NSE scan.</p></div>
+      <div id="show-short-signal-help" class="info-popover" popover role="dialog" aria-labelledby="show-short-signal-title">
+        <div class="info-popover-heading"><h2 id="show-short-signal-title">How NEX picks the short signal</h2><button type="button" class="secondary info-trigger" aria-label="Close short signal help" popovertarget="show-short-signal-help" popovertargetaction="hide" autofocus>&times;</button></div>
+        <p>The tile shows the highest bearish score at Developing setup or higher among stocks that fell, closed below prior 10-session support, and traded at least ₹1 crore that day. It uses the full saved NSE session. Confirm the setup with current intraday prices.</p>
+      </div>
+    </article>
+  </section>
+  <section class="table-panel show-flows" aria-labelledby="show-flows-title">
+    <div class="table-heading">
+      <div class="section-heading-info">
+        <h2 id="show-flows-title">FII &amp; DII flows</h2>
+        <button type="button" class="secondary info-trigger" aria-label="About institutional flows" popovertarget="show-flows-help">i</button>
+      </div>
+      <div class="show-flow-controls">
+        <label>Period<select id="show-flow-period"><option value="30">30 days</option><option value="90" selected>90 days</option><option value="365">1 year</option><option value="0">All history</option></select></label>
+        <label>View<select id="show-flow-view"><option value="daily">Daily net</option><option value="cumulative">Cumulative net</option></select></label>
+        <label class="show-flow-average" id="show-flow-average-option" hidden><input id="show-flow-average" type="checkbox"> Show FII/DII average</label>
+      </div>
+    </div>
+    <div id="show-flows-help" class="info-popover" popover role="dialog" aria-labelledby="show-flows-help-title">
+      <div class="info-popover-heading"><h2 id="show-flows-help-title">About institutional flows</h2><button type="button" class="secondary info-trigger" aria-label="Close information" popovertarget="show-flows-help" popovertargetaction="hide" autofocus>&times;</button></div>
+      <p>Provisional end-of-day cash market activity across NSE, BSE and MSEI. Net flow is buying less selling in ₹ crore. Cumulative net adds the recorded sessions in the selected period. Missing reports do not contribute a value.</p>
+      <p>In the cumulative view, Show FII/DII average draws one dashed line. At each session, it adds the two cumulative net values and divides by two.</p>
+      <p>NEX checks for the latest report in the background and fills gaps from the historical archive. Direct NSE figures take priority when sources overlap.</p>
+    </div>
+    <div class="show-flow-body">
+      <p id="show-flow-status" role="status">Waiting for institutional data.</p>
+      <div id="show-flow-summary"></div>
+      <div id="show-flow-chart" aria-label="Daily or cumulative FII and DII net flows in crore rupees" hidden></div>
+      <p id="show-flow-reading" hidden></p>
+      <p class="show-flow-sources"><a href="https://www.nseindia.com/reports/fii-dii" target="_blank" rel="noopener">NSE latest report</a> · <a href="https://chartmine.ai/open-data/" target="_blank" rel="noopener">History from NSE, compiled by ChartMine</a></p>
+    </div>
+  </section>
   <section class="table-panel" aria-labelledby="show-scanner-title">
     <div class="table-heading show-scanner-heading">
       <h2 id="show-scanner-title">Opportunity scanner</h2>
@@ -24,6 +68,7 @@
       <label>Min price (₹)<input name="minPrice" type="number" min="0" step="any"></label>
       <label>Max price (₹)<input name="maxPrice" type="number" min="0" step="any"></label>
       <label>Min daily volume<input name="minVolume" type="number" min="0"></label>
+      <label>Min market cap (₹ crore)<input name="minMarketCap" type="number" min="0" max="1000000000000000" step="any" placeholder="Any size"></label>
       <label>Min reward/risk<input name="minRewardRisk" type="number" min="0" step=".1"></label>
       <label>Sort by<select name="sort"><option value="dayChange">Highest day change %</option><option value="score">Highest score</option></select></label>
       <button type="submit">Scan market</button>
@@ -37,6 +82,7 @@
         <div class="info-popover-heading"><h2 id="show-scanner-info-title">Scores and coverage</h2><button type="button" class="secondary info-trigger" aria-label="Close ranked equity setup information" popovertarget="show-scanner-info" popovertargetaction="hide" autofocus>×</button></div>
         <p>Scores rank the setups. Coverage shows how many of the 100 possible points had evidence.</p>
         <p>The scanner and column filters apply to all indexed stocks. The table shows up to 50 matches, sorted by highest day change by default.</p>
+        <p>Market cap uses NSE’s published market capitalization for the same session as the scan. Leave the filter blank or enter 0 to include any size. A positive minimum excludes stocks without a reported market cap.</p>
       </div>
       <div class="table-scroll"><table id="show-table" role="table" aria-labelledby="show-results-title"><thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Symbol</th><th role="columnheader" scope="col">Company / sector</th><th role="columnheader" scope="col">Close</th><th role="columnheader" scope="col">Day change %</th><th role="columnheader" scope="col">Volume / relative</th><th role="columnheader" scope="col">Score / coverage</th><th role="columnheader" scope="col">Strategy</th><th role="columnheader" scope="col">Reward/risk</th></tr></thead><tbody id="show-rows" role="rowgroup"></tbody></table></div>
       <div class="table-footer"><span id="show-count" role="status"></span></div>
@@ -44,12 +90,23 @@
   </section>
   <section id="show-detail" class="stock-search-panel" aria-live="polite" hidden></section>
   <section class="stock-search-panel">
-    <h2>Paper portfolio</h2><p>Track positions and their risk in this browser. Enter your actual paper fills and exits.</p>
+    <div class="section-heading-info"><h2>Paper portfolio</h2><button type="button" class="secondary info-trigger" aria-label="About paper portfolio" popovertarget="show-portfolio-help">i</button></div>
+<div id="show-portfolio-help" class="info-popover" popover role="dialog" aria-labelledby="show-portfolio-help-title">
+  <div class="info-popover-heading"><h2 id="show-portfolio-help-title">Paper portfolio</h2><button type="button" class="secondary info-trigger" aria-label="Close information" popovertarget="show-portfolio-help" popovertargetaction="hide" autofocus>&times;</button></div>
+  <p>Track positions and their risk in this browser. Enter your actual paper fills and exits.</p>
+  <p>Paper equity drawdown uses recorded exits and the latest available marks. Price moves between those values are outside the calculation.</p>
+</div>
     <div id="show-portfolio"></div>
     <p id="show-portfolio-status" role="status"></p>
   </section>
   <section class="stock-search-panel">
-    <h2>Historical simulation</h2><p>Daily next-session execution for a selected symbol. Results use the saved period, verified adjustments when available, and modeled costs.</p>
+    <div class="section-heading-info"><h2>Historical simulation</h2><button type="button" class="secondary info-trigger" aria-label="About historical simulation" popovertarget="show-simulation-help">i</button></div>
+<div id="show-simulation-help" class="info-popover" popover role="dialog" aria-labelledby="show-simulation-help-title">
+  <div class="info-popover-heading"><h2 id="show-simulation-help-title">Historical simulation</h2><button type="button" class="secondary info-trigger" aria-label="Close information" popovertarget="show-simulation-help" popovertargetaction="hide" autofocus>&times;</button></div>
+  <p>Daily next-session execution for a selected symbol. Results use the saved period, verified adjustments when available, and modeled costs.</p>
+  <p>Daily bars approximate fills. When a bar touches both the stop and target, the simulation applies the stop first. Corporate actions and execution constraints can invalidate a trade.</p>
+  <p id="show-simulation-costs" hidden></p>
+</div>
     <form id="show-backtest"><label>Replay scope<select name="scope"><option value="stock">Single stock</option><option value="market">Dated NSE EQ universe</option></select></label>
       <label>NSE symbol<input name="symbol" maxlength="30" required placeholder="e.g. SBIN"></label>
       <label>From (DD-MM-YYYY)<input name="start" placeholder="Last 12 months"></label>

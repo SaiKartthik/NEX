@@ -14,6 +14,7 @@ CACHE_LIMIT = 30
 ROOT_FILES = (
     'companies.json', 'gainers.json', 'index-quotes.json', 'market-overview-caps.json',
     'ipo-current.json', 'ipo-upcoming.json',
+    'chart-nifty50.json', 'chart-banknifty.json',
     'nse-deals.json', 'opportunities-caps.json', 'opportunities-sectors.json', '52-week-highs.json',
 )
 RESEARCH_FILE = re.compile(r'[A-Z0-9][A-Z0-9&.\-]{0,29}\.json\Z')

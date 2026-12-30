@@ -12,6 +12,8 @@ FACTORS = (
     ('Volume and delivery', 15), ('Breakout quality', 15), ('Sector strength', 10),
     ('Market regime', 10), ('News and catalysts', 10), ('Tradeability and risk quality', 5),
 )
+RATING_BANDS = ((85, 'Exceptional setup'), (75, 'Strong setup'),
+                (65, 'Developing setup'), (50, 'Weak setup'), (0, 'Avoid'))
 CAPITAL = {'capital': 50000, 'riskPerTrade': 250, 'maxOpenRisk': 750,
            'maxDeployment': 40000, 'maxAllocation': 15000, 'maxPositions': 3,
            'chargesBps': 12, 'slippageBps': 10, 'minRewardRisk': 1.5, 'maxEntryGapAtr': 0.5,
@@ -65,27 +67,60 @@ def benchmark_return(series, day, baseline):
     return 100 * (end / start - 1) if end and start else None
 
 
-def score(checks):
+def score(checks, factors=FACTORS):
     """Represent absence separately from an observed failed condition."""
-    factors, awarded, observed = [], 0, 0
-    for (label, weight), rules in zip(FACTORS, checks):
+    breakdown, awarded, observed = [], 0, 0
+    for (label, weight), rules in zip(factors, checks, strict=True):
         points = sum(value for _, value, state in rules if state is True)
         available = sum(value for _, value, state in rules if state is not None)
         if sum(value for _, value, _ in rules) != weight:
             raise ValueError('Invalid Stock Show factor weights.')
-        factors.append({'name': label, 'points': points, 'weight': weight, 'available': available,
+        breakdown.append({'name': label, 'points': points, 'weight': weight, 'available': available,
                         'rules': [{'reason': name, 'points': value,
                                    'state': 'passed' if state is True else 'failed' if state is False else 'missing'}
                                   for name, value, state in rules]})
         awarded += points
         observed += available
-    band = next(name for floor, name in ((85, 'Exceptional setup'), (75, 'Strong setup'),
-        (65, 'Developing setup'), (50, 'Weak setup'), (0, 'Avoid')) if awarded >= floor)
-    return {'points': awarded, 'coverage': observed, 'band': band, 'factors': factors}
+    band = next(name for floor, name in RATING_BANDS if awarded >= floor)
+    return {'points': awarded, 'coverage': observed, 'band': band, 'factors': breakdown}
 
 
 def test(value, check):
     return None if value is None else bool(check(value))
+
+
+def short_watch(stock):
+    """Score bearish daily evidence for reviewing the following trading session."""
+    tech = stock['technical'] or {}
+    close, low, high = stock['price'], stock['low'], stock['high']
+    ema20, ema50 = tech.get('ema20'), tech.get('ema50')
+    relative_volume = stock['relativeVolume']
+    change = stock['change']
+    support = stock['support']
+    factors = (('Bearish trend', 30), ('Downside pressure', 30),
+               ('Relative weakness', 25), ('Volume and liquidity', 15))
+    checks = [
+        [('Close below EMA20 and EMA20 below EMA50', 15,
+          close < ema20 < ema50 if None not in (ema20, ema50) else None),
+         ('RSI below 45', 8, test(tech.get('rsi'), lambda value: value < 45)),
+         ('MACD below its signal line', 7,
+          test(tech.get('macdSignal'), lambda value: tech['macd'] < value))],
+        [('Close below prior 10-session support', 15, test(support, lambda value: close < value)),
+         ('Close in the bottom quarter of the daily range', 10,
+          (close - low) / (high - low) <= .25 if high > low else None),
+         ('Daily price change below zero', 5, test(change, lambda value: value < 0))],
+        [('20-session return trails Nifty 50', 15, test(stock['relativeNifty'], lambda value: value < 0)),
+         ('20-session return trails its sector', 10, test(stock['relativeSector'], lambda value: value < 0))],
+        [('Down day with at least 1.5× normal volume', 10,
+          change < 0 and relative_volume >= 1.5 if None not in (change, relative_volume) else None),
+         ('Daily traded value of at least ₹1 crore', 5, test(stock['turnover'], lambda value: value >= 10000000))],
+    ]
+    if stock['abnormal']:
+        checks = [[(label, points, None) for label, points, _ in group] for group in checks]
+    return {'score': score(checks, factors), 'session': stock['day'],
+            'referenceLow': None if stock['abnormal'] else low,
+            'referenceHigh': None if stock['abnormal'] else high,
+            'support': None if stock['abnormal'] else support, 'abnormal': stock['abnormal']}
 
 
 def lookback(rows, count, key, aggregate):
