@@ -107,9 +107,11 @@ Edit the commented `config.toml` to change the Opportunities defaults, threshold
 
 ## Faster public hosting
 
-NEX prepares the HTML dashboard at startup, serves it compressed to browsers that accept gzip, and allows browsers and shared caches to reuse it briefly. The `Server-Timing: nex` response header reports application time for the document. Public first-byte time also includes the connection and any tunnel or proxy delay.
+NEX serves compressed dashboard HTML and uses an ETag so a browser or shared cache can revalidate before reusing the page. The `Server-Timing: nex` response header reports application time for the document. Public first-byte time also includes the connection and any tunnel or proxy delay.
 
-If you serve NEX through Cloudflare, set a Cache Rule to **Eligible for cache** for the dashboard root only. For the existing hostname, use `(http.host eq "nex.saibros.site" and http.request.uri.path eq "/" and http.request.uri.query eq "")`. Respect the origin cache headers, which give shared caches five minutes. Keep `/api/` uncached. After deployment, inspect `CF-Cache-Status` on repeated requests to the same Cloudflare location to confirm the rule is working.
+For Cloudflare, respect the origin cache headers for the dashboard and keep `/api/` uncached. Remove any rule that overrides the homepage with a fixed edge or browser TTL. Purge the homepage once after deploying this change if the old caching rule is still serving it.
+
+Add public hostnames under `[public_hosts]` in `config.toml`. Each configured hostname serves its own canonical homepage URL, `/robots.txt`, and `/sitemap.xml`. In Google Search Console, verify the public hostname, submit its sitemap, and request indexing from URL Inspection. If Cloudflare manages `robots.txt`, check the published version for the sitemap reference and submit the sitemap URL directly in Search Console.
 
 ## Data sources and interpretation
 

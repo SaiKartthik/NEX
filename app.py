@@ -17,12 +17,14 @@ from urllib.parse import parse_qs, urlsplit
 # The Windows portable Python runtime does not add the script directory.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from common.paths import ROOT
+from common.config import CONFIG
 from common.json_cache import prune_json_cache
 from tabs.market_leaders import market
 
 PANELS = ('market_leaders', 'opportunities', 'stock_show', 'stock_research', 'deep_research', 'chart', 'ipo_calendar')
 JAVASCRIPT = 'application/javascript; charset=utf-8'
 CSS = 'text/css; charset=utf-8'
+PUBLIC_HOSTS = CONFIG.get('public_hosts', {})
 ASSETS = {
     '/fonts/Geist.woff2': ('common/fonts/Geist.woff2', 'font/woff2'),
     '/fonts/Geist-Italic.woff2': ('common/fonts/Geist-Italic.woff2', 'font/woff2'),
@@ -56,8 +58,15 @@ ASSETS = {
 }
 
 
-def render_dashboard():
+def render_dashboard(host=None):
     shell = (ROOT / 'common/index.html').read_text(encoding='utf-8')
+    canonical = f'<link rel="canonical" href="https://{host}/">' if host in PUBLIC_HOSTS else ''
+    if host in PUBLIC_HOSTS and PUBLIC_HOSTS[host].get('beta'):
+        shell = shell.replace('<title>NEX ', '<title>NEX Beta ', 1)
+        shell = shell.replace('name="application-name" content="NEX"', 'name="application-name" content="NEX Beta"')
+        shell = shell.replace('Explore NSE stock charts, market gainers, Nifty and Bank Nifty, sector news, and the IPO calendar in NEX.',
+                              'NEX Beta is a preview of the NSE research dashboard, with stock charts, stock screening, and market history.')
+    shell = shell.replace('<!-- NEX_CANONICAL -->', canonical)
     # Ship the shared layout with the HTML so it does not need a blocking stylesheet request.
     styles = (ROOT / 'common/style.css').read_text(encoding='utf-8')
     styles += '\n' + (ROOT / 'tabs/market_leaders/style.css').read_text(encoding='utf-8')
@@ -72,10 +81,10 @@ def render_dashboard():
         '<!-- NEX_TABS -->', '\n'.join(panels)).encode('utf-8')
 
 
-@lru_cache(maxsize=1)
-def dashboard_response():
+@lru_cache(maxsize=4)
+def dashboard_response(host=None):
     """Build the public, static dashboard once per server process."""
-    page = render_dashboard()
+    page = render_dashboard(host)
     compressed = gzip.compress(page, compresslevel=6, mtime=0)
     return page, compressed, 'W/"' + hashlib.sha256(page).hexdigest() + '"'
 
@@ -100,7 +109,7 @@ def accepts_gzip(header):
 
 
 class Handler(BaseHTTPRequestHandler):
-    def send(self, status, content, mime='application/json; charset=utf-8'):
+    def send(self, status, content, mime='application/json; charset=utf-8', *, head=False):
         body = content if isinstance(content, bytes) else json.dumps(content, allow_nan=False).encode('utf-8')
         self.send_response(status)
         self.send_header('Content-Type', mime)
@@ -108,7 +117,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Cache-Control', 'no-store')
         self.send_header('X-Content-Type-Options', 'nosniff')
         self.end_headers()
-        self.wfile.write(body)
+        if not head:
+            self.wfile.write(body)
 
     def stream_event(self, event):
         self.wfile.write(json.dumps(event, allow_nan=False).encode('utf-8') + b'\n')
@@ -116,13 +126,13 @@ class Handler(BaseHTTPRequestHandler):
 
     def send_dashboard(self, *, head=False):
         started = time.perf_counter()
-        page, compressed, etag = dashboard_response()
+        page, compressed, etag = dashboard_response(self.public_host())
         client_tags = [tag.strip().removeprefix('W/') for tag in self.headers.get('If-None-Match', '').split(',')]
         unchanged = '*' in client_tags or etag.removeprefix('W/') in client_tags
         encoded = accepts_gzip(self.headers.get('Accept-Encoding', ''))
         body = compressed if encoded else page
         self.send_response(304 if unchanged else 200)
-        self.send_header('Cache-Control', 'public, max-age=30, s-maxage=300')
+        self.send_header('Cache-Control', 'public, no-cache')
         self.send_header('ETag', etag)
         self.send_header('Vary', 'Accept-Encoding')
         self.send_header('X-Content-Type-Options', 'nosniff')
@@ -136,9 +146,29 @@ class Handler(BaseHTTPRequestHandler):
         if not unchanged and not head:
             self.wfile.write(body)
 
+    def public_host(self):
+        host = self.headers.get('Host', '').lower()
+        return host if host in PUBLIC_HOSTS else None
+
+    def send_discovery(self, path, *, head=False):
+        host = self.public_host()
+        if path == '/robots.txt':
+            sitemap = f'\nSitemap: https://{host}/sitemap.xml\n' if host else ''
+            return self.send(200, ('User-agent: *\nAllow: /\nDisallow: /api/\n' + sitemap).encode(),
+                             'text/plain; charset=utf-8', head=head)
+        if not host:
+            return self.send(404, {'error': 'Sitemap is available on the public site.'}, head=head)
+        xml = (f'<?xml version="1.0" encoding="UTF-8"?>\n'
+               f'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+               f'<url><loc>https://{host}/</loc></url></urlset>\n')
+        return self.send(200, xml.encode(), 'application/xml; charset=utf-8', head=head)
+
     def do_HEAD(self):
-        if urlsplit(self.path).path == '/':
+        path = urlsplit(self.path).path
+        if path == '/':
             self.send_dashboard(head=True)
+        elif path in ('/robots.txt', '/sitemap.xml'):
+            self.send_discovery(path, head=True)
         else:
             self.send_response(404)
             self.send_header('Cache-Control', 'no-store')
@@ -146,7 +176,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = self.path.split('?')[0]
-        if path == '/api/stock-show/flows':
+        if path in ('/robots.txt', '/sitemap.xml'):
+            self.send_discovery(path)
+        elif path == '/api/stock-show/flows':
             from tabs.stock_show.flows import snapshot
             try:
                 self.send(200, snapshot())
