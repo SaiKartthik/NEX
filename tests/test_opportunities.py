@@ -90,19 +90,27 @@ class OpportunityTests(unittest.TestCase):
     def test_sqlite_retention_expires_and_limits_sessions(self):
         with tempfile.TemporaryDirectory() as directory, patch.object(opportunities, 'DB', Path(directory)/'history.sqlite3'):
             now = datetime(2025, 1, 31, tzinfo=timezone.utc)
+            first_session = date(2020, 1, 1)
+            session_limit = opportunities.MAX_SQLITE_SESSIONS
+            least_recent_import = (first_session + timedelta(days=session_limit)).isoformat()
             with closing(sqlite3.connect(opportunities.DB)) as connection:
                 connection.execute(opportunities.SCHEMA)
                 rows = []
-                for index in range(101):
-                    trading_day = (date(2020, 1, 1) + timedelta(days=index)).isoformat()
+                for index in range(session_limit + 1):
+                    trading_day = (first_session + timedelta(days=index)).isoformat()
                     imported = (now - timedelta(minutes=index)).isoformat()
                     rows.append((trading_day, 'A', 'EQ', 100, 1, 2, imported))
+                # Retention is measured from import time, even for old trading dates.
+                age_limit = timedelta(days=opportunities.RETENTION['sqlite_days'])
                 rows.append(('2019-01-01', 'OLD', 'EQ', 100, 1, 2,
-                             (now - timedelta(days=30)).isoformat()))
+                             (now - age_limit).isoformat()))
                 connection.executemany('INSERT INTO prices VALUES (?,?,?,?,?,?,?)', rows)
                 connection.commit()
             self.assertEqual(opportunities.prune_sqlite_history(now), 2)
             with closing(sqlite3.connect(opportunities.DB)) as connection:
-                self.assertEqual(connection.execute('SELECT COUNT(DISTINCT date) FROM prices').fetchone()[0], 100)
-                self.assertEqual(connection.execute("SELECT COUNT(*) FROM prices WHERE symbol='OLD'").fetchone()[0], 0)
+                remaining = {row[0] for row in connection.execute('SELECT DISTINCT date FROM prices')}
+                self.assertEqual(len(remaining), session_limit)
+                self.assertNotIn('2019-01-01', remaining)
+                self.assertNotIn(least_recent_import, remaining)
+                self.assertIn(first_session.isoformat(), remaining)
             self.assertEqual(opportunities.prune_sqlite_history(now), 0)
