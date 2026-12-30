@@ -99,9 +99,14 @@ async function loadChart(symbol) {
     if (!chartInstance) {
       chartInstance = LightweightCharts.createChart(chartCanvas, {
         autoSize: true,
-        // Let the page handle wheel scrolling and keep the chart zoom fixed between loads.
+        // The wheel zooms at the pointer. Drag the plot to pan across sessions.
         handleScroll: {mouseWheel: false, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: false},
-        handleScale: false,
+        handleScale: {
+          mouseWheel: true,
+          pinch: true,
+          axisPressedMouseMove: {time: true, price: true},
+          axisDoubleClickReset: {time: true, price: true}
+        },
         ...chartThemeOptions()
       });
       candleSeries = chartInstance.addSeries(LightweightCharts.CandlestickSeries, candleColors());
@@ -127,7 +132,7 @@ async function loadChart(symbol) {
     candleSeries.setData(chartCandles);
     updateVolume();
     drawStudies();
-    if (data.candles.length) chartInstance.timeScale().fitContent();
+    if (data.candles.length) resetChartView();
     chartStatus.textContent = data.candles.length
       ? `${data.label || symbol} · ${data.candles.length} ${timeframe} candles · ${timeframe === 'day' ? 'Latest session' : 'Latest provisional bar starts'} ${formatDateText(data.candles.at(-1).time)} · ${data.source || 'NSE end-of-day data'}${data.stale ? ' · Showing saved data because refresh failed' : ''}`
       : 'No saved price history for this symbol yet. Check the spelling or try again after the background history check.';
@@ -307,7 +312,14 @@ document.getElementById('chart-timeframe').addEventListener('change', () => {
   const symbol = document.getElementById('chart-symbol').value.trim().toUpperCase();
   if (symbol) loadChart(symbol);
 });
-document.getElementById('chart-reset').addEventListener('click', () => chartInstance?.timeScale().fitContent());
+function resetChartView() {
+  if (!chartInstance) return;
+  candleSeries.priceScale().applyOptions({autoScale: true});
+  chartLayers.find(layer => layer.pane === 1 && layer.series)?.series.priceScale().applyOptions({autoScale: true});
+  chartInstance.timeScale().fitContent();
+}
+
+document.getElementById('chart-reset').addEventListener('click', resetChartView);
 for (const button of document.querySelectorAll('[data-chart-index]')) {
   button.addEventListener('click', () => {
     const symbol = button.dataset.chartIndex;

@@ -5,7 +5,8 @@
   <p>Load an NSE stock symbol or select Nifty 50 or Bank Nifty. Move the crosshair to inspect a candle. Index candles and reported trading quantity come from NSE’s daily index history. Weekly and monthly dates mark the first available session of each period.</p>
   <p><strong>Price overlay</strong> draws one study over the candles. EMA weights recent closes more heavily than SMA. Bollinger Bands span two standard deviations around the 20-bar SMA. Donchian shows the 20-bar high, midpoint and low. Supertrend follows a trailing band three times the 10-bar ATR from the midpoint.</p>
   <p><strong>Lower panel</strong> uses the same time axis. RSI compares gains and losses with guides at 30 and 70. MACD compares the 12- and 26-bar EMAs with a 9-bar signal. Its histogram shows their difference. ADX measures trend strength, while +DI and −DI show direction. ATR measures typical price range including gaps, in rupees.</p>
-  <p>Saved NSE prices are unadjusted. Missing sessions, corporate actions and partial periods can affect readings. Reset view fits all available candles.</p>
+  <p>Scroll or pinch over the chart to zoom. Drag the plot to move through dates, drag the bottom axis to adjust time scaling, and drag the right axis to adjust price scaling. Reset view fits all candles and restores automatic price scaling.</p>
+  <p>Saved NSE prices are unadjusted. Missing sessions, corporate actions and partial periods can affect readings.</p>
 </div>
   <section class="table-panel chart-panel">
     <form id="chart-form" class="chart-controls"><label>NSE stock or index<input id="chart-symbol" placeholder="e.g. TCS or Nifty 50" required maxlength="30"></label><label>Timeframe<select id="chart-timeframe"><option value="day">Daily</option><option value="week">Weekly</option><option value="month">Monthly</option></select></label><button type="submit">Load chart</button><button type="button" id="chart-reset" class="secondary">Reset view</button></form>
