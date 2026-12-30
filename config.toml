@@ -1,4 +1,11 @@
 # NEX settings. Restart NEX after editing this file.
+# Hostnames trusted for canonical links and sitemaps.
+[public_hosts."nex.saibros.site"]
+beta = false
+
+[public_hosts."beta-nex.saibros.site"]
+beta = true
+
 [opportunities]
 # Default ending date in YYYY-MM-DD. Leave blank to use today's date in India.
 default_date = ""

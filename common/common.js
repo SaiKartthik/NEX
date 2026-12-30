@@ -356,7 +356,10 @@ function showDeck() {
   if (workspace && inWorkspace && (deck === 'sector-news' || !location.hash.includes('/'))) {
     workspace.scrollIntoView({block:'start'});
   }
-  document.title = 'NEX · ' + (workspace && inWorkspace ? 'Opportunities & News' : deckTitles[deck]);
+  const appName = document.querySelector('meta[name="application-name"]')?.content || 'NEX';
+  const title = deck === 'market' ? 'NSE Stock Research and Market Dashboard'
+    : workspace && inWorkspace ? 'Opportunities & News' : deckTitles[deck];
+  document.title = appName + ' · ' + title;
 }
 window.addEventListener('hashchange', showDeck);
 showDeck();
