@@ -127,30 +127,88 @@
     const section = node('section', null, 'deep-monthly');
     section.append(analysisHeading('Monthly returns', 'monthly-help'));
     const returnsByMonth = new Map(returns.map(row => [row.month, row]));
-    const scale = Math.max(1, ...returns.map(row => Math.abs(row.changePercent ?? 0)));
 
     function styleReturn(element, summary) {
       const change = summary.changePercent;
-      if (change === null) return;
+      if (!Number.isFinite(change)) return;
       element.dataset.direction = change > 0 ? 'advances' : change < 0 ? 'dips' : 'unchanged';
-      element.style.setProperty('--heat', (12 + 31 * Math.abs(change) / scale) + '%');
-      element.title = formatDateText(summary.startDate) + ' to ' + formatDateText(summary.endDate);
+      element.style.setProperty('--heat', (12 + 40 * Math.min(Math.abs(change) / 15, 1)) + '%');
+      if (summary.startDate && summary.endDate) {
+        element.title = formatDateText(summary.startDate) + ' to ' + formatDateText(summary.endDate);
+      }
     }
 
     if (returns.length) {
-      const overview = node('ul', null, 'deep-month-overview');
-      overview.setAttribute('aria-label', 'Monthly return overview');
-      for (const summary of returns) {
-        const tile = node('li');
-        const name = formatMonth(summary.month) + (summary.monthToDate ? ' (MTD)' : '');
-        tile.append(node('span', name), node('strong', summary.changePercent === null
-          ? 'Unavailable' : formatPercent(summary.changePercent)));
-        styleReturn(tile, summary);
-        overview.append(tile);
+      const scroll = node('div', null, 'table-scroll deep-month-scroll');
+      scroll.tabIndex = 0;
+      scroll.setAttribute('role', 'region');
+      scroll.setAttribute('aria-label', 'Monthly and yearly return heatmap');
+      const table = node('table', null, 'deep-month-heatmap');
+      const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+      const head = table.createTHead().insertRow();
+      for (const label of ['Year', ...monthNames, 'Yearly return']) {
+        const th = node('th', label);
+        th.scope = 'col';
+        head.append(th);
       }
-      section.append(overview);
+      const body = table.createTBody();
+      const completed = monthNames.map((_, index) => returns
+        .filter(row => Number(row.month.slice(5)) === index + 1 && !row.monthToDate && Number.isFinite(row.changePercent))
+        .map(row => row.changePercent));
+      const headingCell = (row, label) => {
+        const th = node('th', label);
+        th.scope = 'row';
+        row.append(th);
+      };
+      function valueCell(row, summary, suffix = '') {
+        const cell = row.insertCell();
+        if (!Number.isFinite(summary?.changePercent)) {
+          cell.textContent = '—';
+          cell.setAttribute('aria-label', 'Unavailable');
+          return;
+        }
+        cell.textContent = formatPercent(summary.changePercent) + suffix;
+        styleReturn(cell, summary);
+      }
+      const averages = body.insertRow();
+      headingCell(averages, 'Average monthly return');
+      for (const values of completed) {
+        const average = values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null;
+        valueCell(averages, {changePercent: average});
+      }
+      valueCell(averages);
+      const years = [...new Set(returns.map(row => row.month.slice(0, 4)))].sort().reverse();
+      for (const year of years) {
+        const row = body.insertRow();
+        headingCell(row, year);
+        const months = monthNames.map((_, index) => returnsByMonth.get(year + '-' + String(index + 1).padStart(2, '0')));
+        for (const summary of months) valueCell(row, summary, summary?.monthToDate ? '*' : '');
+        const currentMonth = months.findIndex(summary => summary?.monthToDate);
+        const annual = currentMonth < 0 ? months : months.slice(0, currentMonth + 1);
+        const continuous = annual.every((month, index) => Number.isFinite(month?.changePercent) &&
+          (!index || annual[index - 1].endDate === month.startDate));
+        if (continuous) {
+          const changePercent = (annual.reduce((total, month) => total * (1 + month.changePercent / 100), 1) - 1) * 100;
+          valueCell(row, {changePercent, startDate: annual[0].startDate, endDate: annual.at(-1).endDate},
+            currentMonth < 0 ? '' : ' YTD');
+        } else {
+          valueCell(row);
+        }
+      }
+      const foot = table.createTFoot();
+      for (const [label, qualifies] of [['Positive months', value => value > 0], ['Negative months', value => value < 0]]) {
+        const row = foot.insertRow();
+        headingCell(row, label);
+        for (const values of completed) {
+          row.insertCell().textContent = values.length ? (100 * values.filter(qualifies).length / values.length).toFixed(2) + '%' : '—';
+        }
+        valueCell(row);
+      }
+      scroll.append(table);
+      section.append(scroll, node('p', '* Month to date · YTD Year to date · — Unavailable'));
     }
-    section.append(node('h4', 'Daily movements by month'));
+    const daily = node('details', null, 'deep-month-daily');
+    daily.append(node('summary', 'Daily movements by month'));
     const months = new Map();
     for (const row of returns) months.set(row.month, []);
     for (const day of timeline) {
@@ -192,7 +250,8 @@
       else group.append(node('p', 'No saved sessions'));
       grid.append(group);
     }
-    section.append(grid);
+    daily.append(grid);
+    section.append(daily);
     return section;
   }
 

@@ -3,8 +3,9 @@ import csv
 import math
 import re
 import sqlite3
+from calendar import monthrange
 from contextlib import closing
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 from tabs.opportunities.opportunities import CSV_DIR
 
@@ -86,3 +87,28 @@ def aggregate(daily, timeframe):
             current['close'] = row['close']
             current['volume'] += row['volume']
     return grouped
+
+
+def price_ranges(daily):
+    """Calculate preset returns from dated daily closes at every chart interval."""
+    if len(daily) < 2:
+        return {}
+    end = date.fromisoformat(daily[-1]['time'])
+    earliest = date.fromisoformat(daily[0]['time'])
+    ranges = {'max': daily[0], 'day': daily[-2]}
+    week_target = end - timedelta(days=7)
+    week_start = next((bar for bar in reversed(daily) if bar['time'] <= week_target.isoformat()), None)
+    if week_start and (week_target - date.fromisoformat(week_start['time'])).days <= 4:
+        ranges['week'] = week_start
+    for months in (1, 6, 12, 36, 60, 120):
+        year, month_index = divmod(end.year * 12 + end.month - 1 - months, 12)
+        month = month_index + 1
+        target = date(year, month, min(end.day, monthrange(year, month)[1]))
+        if (earliest - target).days > 7:
+            continue
+        baseline = next((bar for bar in reversed(daily) if bar['time'] <= target.isoformat()), daily[0])
+        if baseline['time'] != daily[-1]['time'] and abs((date.fromisoformat(baseline['time']) - target).days) <= 7:
+            ranges[str(months)] = baseline
+    return {key: {'from': start['time'], 'to': daily[-1]['time'],
+                  'change': (daily[-1]['close'] / start['close'] - 1) * 100}
+            for key, start in ranges.items()}

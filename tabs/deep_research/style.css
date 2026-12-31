@@ -84,12 +84,18 @@
 .deep-monthly { margin-top:20px; padding-top:16px; border-top:1px solid var(--border); }
 .deep-month-heading { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px; }
 .deep-month-return { padding:3px 6px; border-radius:5px; background:var(--surface); font-size:.75rem; }
-.deep-month-overview { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,100px),1fr)); gap:6px; padding:0; list-style:none; }
-.deep-month-overview li { display:grid; gap:6px; min-width:0; padding:10px; border:1px solid var(--border); border-radius:6px; background:var(--surface-soft); }
-.deep-month-overview span { font-size:.75rem; }
-.deep-month-overview strong { overflow-wrap:anywhere; }
-:is(.deep-month-return,.deep-month-overview li)[data-direction="advances"] { background:color-mix(in srgb,var(--bullish) var(--heat),var(--surface)); }
-:is(.deep-month-return,.deep-month-overview li)[data-direction="dips"] { background:color-mix(in srgb,var(--bearish) var(--heat),var(--surface)); }
+.deep-month-scroll { margin-block: 10px 6px; border: 1px solid var(--border); border-radius: 8px; }
+.deep-month-heatmap { min-width: 800px; font-variant-numeric: tabular-nums; }
+.deep-month-heatmap :is(th,td) { padding: 8px; text-align: center; font-size: .75rem; white-space: nowrap; }
+.deep-month-heatmap tr > th:first-child {
+  position: sticky; inset-inline-start: 0; z-index: 1; min-width: 110px; width: 124px;
+  background: var(--surface-soft); text-align: start; white-space: normal;
+}
+.deep-month-heatmap :is(tfoot td, tbody tr:first-child td, tbody td:last-child) { font-weight: 650; }
+.deep-month-heatmap td[data-direction="unchanged"] { background: var(--surface-soft); }
+:is(.deep-month-return,.deep-month-heatmap td)[data-direction="advances"] { background:color-mix(in srgb,var(--bullish) var(--heat),var(--surface)); }
+:is(.deep-month-return,.deep-month-heatmap td)[data-direction="dips"] { background:color-mix(in srgb,var(--bearish) var(--heat),var(--surface)); }
+.deep-month-daily { margin-top: 12px; }
 @media (max-width:600px) {
   .deep-hist-x-axis .deep-hist-minor-tick { visibility:hidden; }
   .deep-distribution th, .deep-distribution td { padding:8px 4px; font-size:.72rem; }

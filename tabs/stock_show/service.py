@@ -13,7 +13,7 @@ from common.json_cache import read_json_cache
 from common.paths import DATA
 from tabs.opportunities.opportunities import historical_start
 from tabs.opportunities.reference_data import cached_reference, fetch_market_caps
-from tabs.stock_show import backtest, engine, history, sources
+from tabs.stock_show import backtest, engine, history, regimes, score_history, sources, validation
 
 SCAN_LOCK = RLock()
 SCAN = None
@@ -24,6 +24,15 @@ SCAN_JOB_ERROR = None
 REPLAY_LOCK = Lock()
 REPLAYS = {}
 SYMBOL = re.compile(r'[A-Z0-9][A-Z0-9&.\-]{0,29}')
+MIN_SCORE_CAP = 10_000
+
+
+def session_caps(day):
+    return cached_reference('caps', day, lambda: fetch_market_caps(day))[0] if day else {}
+
+
+def score_eligible(stock, caps):
+    return caps.get(stock['symbol'], 0) >= MIN_SCORE_CAP
 
 
 def reference_rows(kind):
@@ -116,6 +125,7 @@ def evaluate(rows, refs, *, historical=False):
         nifty=refs['indices'].get('NIFTY 50'), sector_returns=refs['indices'].get(index.upper()) if index else None,
         delivery=refs['delivery'].get(symbol), events=events)
     result['adjustmentsApplied'] = applied
+    result['isin'] = raw['isin']
     traded = {row['day'] for row in rows[-61:]}
     anchor = date.fromisoformat(day)
     first = max(date.fromisoformat(rows[0]['day']), anchor - timedelta(days=30))
@@ -131,30 +141,26 @@ def evaluate(rows, refs, *, historical=False):
 
 def market_signals(rows):
     """Pick one candidate per direction from the complete indexed session."""
-    minimum = engine.RATING_BANDS[2][0]
     leaders = {'long': None, 'short': None}
-
-    def consider(direction, stock, score, reason):
-        if score['points'] < minimum:
-            return
-        previous = leaders[direction]
-        rank = (-score['points'], -score['coverage'], stock['symbol'])
-        if previous and rank >= (-previous['points'], -previous['coverage'], previous['symbol']):
-            return
-        leaders[direction] = {key: stock[key] for key in ('symbol', 'name', 'day', 'price')}
-        leaders[direction].update(points=score['points'], coverage=score['coverage'], reason=reason)
-
     for stock in rows:
-        if stock['abnormal']:
-            continue
-        bullish = [strategy for strategy in stock['strategies'] if strategy in engine.STRATEGIES[:4]]
-        if bullish and stock['plan']['valid']:
-            consider('long', stock, stock['score'], ' · '.join(bullish))
-        if (stock['support'] is not None and stock['price'] < stock['support']
-                and stock['change'] is not None and stock['change'] < 0
-                and (stock['turnover'] or 0) >= 10_000_000):
-            consider('short', stock, engine.short_watch(stock)['score'], 'Closed below prior 10-session support')
+        for direction, (score, reason, trigger, invalidation) in validation.candidates(stock).items():
+            previous = leaders[direction]
+            rank = (-score['points'], -score['coverage'], stock['symbol'])
+            if previous and rank >= (-previous['points'], -previous['coverage'], previous['symbol']):
+                continue
+            leaders[direction] = {key: stock[key] for key in ('symbol', 'name', 'day', 'price')}
+            leaders[direction].update(points=score['points'], coverage=score['coverage'], reason=reason,
+                                      trigger=trigger, invalidation=invalidation)
     return leaders
+
+
+def signal_freshness(latest, *, now=None):
+    now = now or datetime.now(history.IST)
+    report_due = validation.SETTINGS.get('report_due', time(16, 30))
+    through = now.date() if now.time() >= report_due else now.date() - timedelta(days=1)
+    expected = max(scheduled_days(through - timedelta(days=14), through), default=None)
+    return {'expectedSession': expected.isoformat() if expected else None,
+            'current': bool(latest and expected and latest >= expected.isoformat())}
 
 
 def snapshot():
@@ -209,9 +215,18 @@ def snapshot():
                     continue
                 result['rows'].append(evaluate(rows, refs))
             result['rows'].sort(key=lambda item: (-item['score']['points'], -item['score']['coverage'], item['symbol']))
-        result['signals'] = market_signals(result['rows'])
+            result['marketContext'] = regimes.market_context(result['rows'], refs['indices']['NIFTY 50'], latest)
         SCAN = ((indexed, extra, failures), result)
         return result
+
+
+def capture_daily_scores():
+    latest = score_history.latest_unrecorded_session()
+    if latest and signal_freshness(latest)['current']:
+        data = snapshot()
+        if signal_freshness(data['asOf'])['current']:
+            caps = session_caps(data['asOf'])
+            score_history.capture({**data, 'rows': [row for row in data['rows'] if score_eligible(row, caps)]})
 
 
 def first(params, key, default=''):
@@ -237,6 +252,7 @@ def numeric_filter(params, key, *, minimum=0, maximum=1e15, default=0):
 
 def scan(params, data=None):
     data = snapshot() if data is None else data
+    caps = session_caps(data['asOf'])
     symbol = first(params, 'symbol').strip().upper()
     if symbol:
         symbol = equity_symbol(symbol)
@@ -253,7 +269,13 @@ def scan(params, data=None):
                 context['disclosures'].append(item)
                 seen.add(key)
         context['disclosures'] = sorted(context['disclosures'], key=lambda item: item['date'], reverse=True)[:20]
-        return {'stock': selected, 'shortWatch': engine.short_watch(selected), 'ratingBands': engine.RATING_BANDS,
+        eligible = score_eligible(selected, caps)
+        cap = caps.get(symbol)
+        reason = (None if eligible else 'NSE market cap unavailable for this session.' if cap is None
+                  else 'Market cap is below ₹10,000 crore.')
+        return {'stock': {**selected, 'score': selected['score'] if eligible else None},
+                'shortWatch': engine.short_watch(selected) if eligible else None, 'ratingBands': engine.RATING_BANDS,
+                'scoreUnavailable': reason, 'scoreHistory': score_history.timeline(symbol) if eligible else [],
                 'events': history.published_events(symbol, as_of, records),
                 'context': context, 'source': history.SOURCE}
     search = first(params, 'q').strip().upper()[:80]
@@ -270,14 +292,15 @@ def scan(params, data=None):
     change = numeric_filter(params, 'minDayChange', minimum=-1e15, default=None)
     column_price = numeric_filter(params, 'columnPrice', minimum=-1e15)
     column_volume = numeric_filter(params, 'columnVolume', minimum=-1e15)
-    column_score = numeric_filter(params, 'columnScore', minimum=-1e15)
+    column_score = numeric_filter(params, 'columnScore', minimum=-1e15, default=None)
     column_reward = numeric_filter(params, 'columnReward', minimum=-1e15, default=None)
     size = 50
     all_rows = data['rows']
     selected = [row for row in all_rows if (not search or search in row['symbol'] or search in row['name'].upper())
                 and (not sector or sector == (row['sector'] or 'Unclassified'))
                 and (not strategy or strategy in row['strategies'])
-                and row['score']['points'] >= score and low <= row['price'] <= high
+                and (not score or score_eligible(row, caps) and row['score']['points'] >= score)
+                and low <= row['price'] <= high
                 and row['volume'] >= volume
                 and (not reward or row['plan'].get('valid') and row['plan']['riskReward'] >= reward)
                 and column_symbol in row['symbol']
@@ -285,12 +308,10 @@ def scan(params, data=None):
                 and column_strategy in (', '.join(row['strategies']) or 'No setup').upper()
                 and (change is None or row['change'] is not None and row['change'] >= change)
                 and row['price'] >= column_price and row['volume'] >= column_volume
-                and row['score']['points'] >= column_score
+                and (column_score is None or score_eligible(row, caps) and row['score']['points'] >= column_score)
                 and (column_reward is None or row['plan'].get('valid') and row['plan']['riskReward'] >= column_reward)]
     cap_warning = None
     if min_cap and selected:
-        day = data['asOf']
-        caps, _ = cached_reference('caps', day, lambda: fetch_market_caps(day))
         if not caps:
             cap_warning = 'The NSE market-cap report for this session is unavailable. Retry or clear the market-cap filter.'
         else:
@@ -304,16 +325,23 @@ def scan(params, data=None):
         return -change if change is not None else float('inf')
 
     if first(params, 'sort') == 'score':
-        selected.sort(key=lambda row: (-row['score']['points'], day_change(row), row['symbol']))
+        selected.sort(key=lambda row: (-row['score']['points'] if score_eligible(row, caps) else 1,
+                                       day_change(row), row['symbol']))
     else:
         selected.sort(key=lambda row: (day_change(row), row['symbol']))
     metadata = {key: value for key, value in data.items() if key != 'rows'}
+    freshness = signal_freshness(data['asOf'])
+    metadata['signalFreshness'] = freshness
+    metadata['signals'] = market_signals(row for row in all_rows if score_eligible(row, caps)) if freshness['current'] else {
+        'long': None, 'short': None}
+    metadata['scoreCapsAvailable'] = bool(caps)
     fields = ('symbol', 'name', 'price', 'change', 'volume', 'relativeVolume', 'sector', 'strategies')
     return {**metadata, 'scanned': len(all_rows), 'matches': len(selected), 'page': 1, 'pageSize': size,
             'marketCapWarning': cap_warning,
             'sectors': sorted({row['sector'] or 'Unclassified' for row in all_rows}),
             'rows': [{**{key: row[key] for key in fields},
-                      'score': {key: row['score'][key] for key in ('points', 'coverage', 'band')},
+                      'score': ({key: row['score'][key] for key in ('points', 'coverage', 'band')}
+                                if score_eligible(row, caps) else None),
                       'riskReward': row['plan']['riskReward'] if row['plan'].get('valid') else None}
                      for row in selected[:size]]}
 
@@ -416,11 +444,8 @@ def run_backtest(params):
         raise ValueError('Use at most 90 saved sessions per market replay. Single-stock replays can span up to five years.')
 
     warmup = (date.fromisoformat(after) - timedelta(days=460)).isoformat()
-    earliest = date.fromisoformat(warmup)
-    end = date.fromisoformat(until)
-    sessions = sorted(set(dates) | {
-        day.isoformat() for offset in range((end - earliest).days + 1)
-        if trading_day(day := end - timedelta(days=offset))
+    sessions = sorted({day for day in dates if day >= warmup} | {
+        day.isoformat() for day in scheduled_days(date.fromisoformat(warmup), last_day)
     })
     refs = references()
     min_score = numeric_filter(params, 'score', maximum=100, default=25)
@@ -444,6 +469,13 @@ def run_backtest(params):
         trades.extend(recorded)
         skipped.update(rejected)
     trades.sort(key=lambda row: (row['signalDate'], row['symbol']))
+    replay = backtest.report(trades, window_dates, skipped, portfolio_path=not universe)
+    if symbol:
+        replay['predictionQuality'] = validation.directional_audit(
+            saved[symbol], lambda context: evaluate(context, refs, historical=True), sessions,
+            split=replay['splitDate'], until=until, restricted=refs['execution'][symbol],
+            corporate_actions=refs['actions'][symbol],
+            benchmark=regimes.benchmark_regimes(refs['indices']['NIFTY 50']))
     return {'symbol': symbol, 'from': after, 'to': until, 'availableSessions': len(window_dates),
             'scanned': scanned,
             'costAssumptions': {'chargesBps': engine.CAPITAL['chargesBps'],
@@ -452,4 +484,4 @@ def run_backtest(params):
             'selection': ('Market replay draws its universe from the dated NSE reports, including securities no longer '
                           'in the current scan if their reports were saved. Trades can overlap; portfolio drawdown is unavailable.'
                           if universe else 'Single-symbol historical simulation. Coverage depends on saved reports.'),
-            **backtest.report(trades, window_dates, skipped, portfolio_path=not universe)}
+            **replay}

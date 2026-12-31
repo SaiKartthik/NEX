@@ -79,6 +79,13 @@ def parse_page(html, source, symbol):
     top = soup.select_one('#top')
     if not top or not soup.select_one('#top-ratios'):
         raise ValueError('Screener did not return a public company research page.')
+    about_section = top.select_one('.company-profile .about')
+    about = None
+    if about_section:
+        for citation in about_section.select('sup'):
+            citation.decompose()
+        paragraphs = about_section.find_all('p') or [about_section]
+        about = '\n\n'.join(filter(None, map(text, paragraphs))) or None
     metrics = {}
     for li in soup.select('#top-ratios li'):
         name = text(li.select_one('.name'))
@@ -154,7 +161,8 @@ def parse_page(html, source, symbol):
     score = analytics_score(metric('ROCE'), metric('ROE'), ranges.get('Compounded Sales Growth', {}).get('3 Years'),
                             ranges.get('Compounded Profit Growth', {}).get('3 Years'), debt_equity,
                             ' '.join(i['name'] for i in industry_links))
-    return dict(symbol=symbol, companyId=company_id, name=text(top.find('h1')), source=source, asOf=as_of, dayChange=change,
+    return dict(symbol=symbol, companyId=company_id, name=text(top.find('h1')), about=about,
+                source=source, asOf=as_of, dayChange=change,
                 marketCap=metric('Market Cap'), metrics=metrics, ranges=ranges, peers=peers,
                 peerNote=peer_note, industries=industry_links, benchmark=benchmark,
                 peerComparison=comparison, score=score, calls=calls,
@@ -187,7 +195,9 @@ def research(symbol, refresh=False):
             cached, modified = read_json_cache(path)
         except (OSError, ValueError):
             pass
-        if cached and 'companyId' in cached and time.time() - modified < (60 if refresh else 600):
+        # Refresh snapshots without the full About section. A null value is a valid result.
+        max_age = 60 if refresh else 600
+        if cached and 'companyId' in cached and 'about' in cached and time.time() - modified < max_age:
             return dict(cached, cached=True)
         source = f'{BASE}/company/{quote(symbol, safe="")}/consolidated/'
         try:

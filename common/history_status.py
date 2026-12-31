@@ -138,6 +138,7 @@ def run(stop):
     """Periodically fill missing scheduled reports without making browsers wait."""
     from tabs.deep_research.research import history_period, research_setting
     from tabs.stock_show.sources import refresh as refresh_stock_show
+    from tabs.stock_show.service import capture_daily_scores
 
     interval_seconds = max(1, int(SETTINGS.get('check_interval_seconds', 300)))
     while not stop.is_set():
@@ -156,6 +157,11 @@ def run(stop):
                 logging.warning('NSE history worker: %s', warning)
             write_status(coverage(end))
             refresh_stock_show(stop)
+            if not stop.is_set():
+                try:
+                    capture_daily_scores()
+                except (OSError, sqlite3.Error, ValueError):
+                    logging.exception('NEX could not record daily stock scores')
         except (OSError, sqlite3.Error, ValueError):
             logging.exception('NSE history worker could not update coverage')
             try:

@@ -15,7 +15,15 @@
 </div>
 <section class="stock-search-panel"><form id="research-form"><label>Company name, NSE symbol or Screener link<input id="research-query" type="search" placeholder="e.g. VBL, Varun Beverages, TCS" maxlength="180" required></label><button id="research-submit">Research stock</button></form><div id="research-choices"></div></section>
 <div id="research-notice" role="status" aria-live="polite">Search for a company, or <a href="#research/VBL">explore Varun Beverages</a>.</div>
-<div id="research-content" hidden><div class="research-title"><div><h2 id="research-name"></h2><p id="research-provenance"></p></div><div class="research-actions"><a id="research-chart-link" href="#chart">View chart</a><a id="research-news-link" href="#sector-news">Related news</a><a id="research-source" target="_blank" rel="noopener">View Screener source</a><button id="research-refresh" class="secondary">Refresh research</button></div></div>
+<div id="research-content" hidden><div class="research-title"><div><div class="section-heading-info"><h2 id="research-name"></h2><button type="button" class="secondary info-trigger" aria-label="About this company" popovertarget="research-company-about">i</button></div><p id="research-provenance"></p></div><div class="research-actions"><a id="research-chart-link" href="#chart">View chart</a><a id="research-news-link" href="#sector-news">Related news</a><a id="research-source" target="_blank" rel="noopener">View Screener source</a><button id="research-refresh" class="secondary">Refresh research</button></div></div>
+<div id="research-company-about" class="info-popover" popover role="dialog" aria-labelledby="research-company-about-title">
+  <div class="info-popover-heading">
+    <h2 id="research-company-about-title">About this company</h2>
+    <button type="button" class="secondary info-trigger" aria-label="Close company information" popovertarget="research-company-about" popovertargetaction="hide" autofocus>&times;</button>
+  </div>
+  <p id="research-company-about-text"></p>
+  <a id="research-company-about-source" target="_blank" rel="noopener">View company profile on Screener</a>
+</div>
 <section class="cards"><article><span>MARKET CAP · ₹ CRORE</span><h2 id="research-cap">—</h2><p id="research-basis"></p></article><article class="intelligence-card"><span>NEX INTELLIGENCE · ANALYTICS SCORE <button type="button" class="secondary info-trigger" aria-label="How the analytics score works" popovertarget="research-score-help">i</button></span><h2 id="research-score">—</h2><p id="research-coverage"></p></article><article><span>INDUSTRY</span><h2 class="date" id="research-industry">—</h2><p id="research-broad-industry"></p></article></section>
 <section id="research-metrics" class="research-metrics"></section>
 <section class="table-panel research-panel"><div class="table-heading"><div class="section-heading-info"><h2>Stock vs sector performance</h2><button type="button" class="secondary info-trigger" aria-label="About this section" popovertarget="research-sector-info">i</button></div><div id="research-sector-info" class="info-popover" popover role="dialog" aria-labelledby="research-sector-info-title">

@@ -5,11 +5,16 @@
   <p>Load an NSE stock symbol or select Nifty 50 or Bank Nifty. Move the crosshair to inspect a candle. Index candles and reported trading quantity come from NSE’s daily index history. Weekly and monthly dates mark the first available session of each period.</p>
   <p><strong>Price overlay</strong> draws one study over the candles. EMA weights recent closes more heavily than SMA. Bollinger Bands span two standard deviations around the 20-bar SMA. Donchian shows the 20-bar high, midpoint and low. Supertrend follows a trailing band three times the 10-bar ATR from the midpoint.</p>
   <p><strong>Lower panel</strong> uses the same time axis. RSI compares gains and losses with guides at 30 and 70. MACD compares the 12- and 26-bar EMAs with a 9-bar signal. Its histogram shows their difference. ADX measures trend strength, while +DI and −DI show direction. ATR measures typical price range including gaps, in rupees.</p>
-  <p>Scroll or pinch over the chart to zoom. Drag the plot to move through dates, drag the bottom axis to adjust time scaling, and drag the right axis to adjust price scaling. Reset view fits all candles and restores automatic price scaling.</p>
+  <p>Scroll or pinch over the chart to zoom. Drag the plot to move through dates, drag the bottom axis to adjust time scaling, and drag the right axis to adjust price scaling. Reset view restores the selected range and automatic price scaling.</p>
+  <p>The chart opens at 1Y. Ranges through 1Y use daily candles, 3Y and 5Y use weekly candles, and Max uses monthly candles. 1D shows the latest saved session and its change from the previous saved close. All range returns use saved daily closes.</p>
   <p>Saved NSE prices are unadjusted. Missing sessions, corporate actions and partial periods can affect readings.</p>
 </div>
-  <section class="table-panel chart-panel">
-    <form id="chart-form" class="chart-controls"><label>NSE stock or index<input id="chart-symbol" placeholder="e.g. TCS or Nifty 50" required maxlength="30"></label><label>Timeframe<select id="chart-timeframe"><option value="day">Daily</option><option value="week">Weekly</option><option value="month">Monthly</option></select></label><button type="submit">Load chart</button><button type="button" id="chart-reset" class="secondary">Reset view</button></form>
+  <div id="price-chart-panel" class="chart-panel">
+  <section class="table-panel chart-settings" aria-label="Stock search and indicators">
+    <form id="chart-form" class="chart-controls">
+      <label>NSE stock or index<input id="chart-symbol" placeholder="e.g. TCS or Nifty 50" required maxlength="30"></label>
+      <button type="submit">Load chart</button>
+    </form>
     <div class="chart-controls" role="group" aria-label="Benchmark charts">
       <button type="button" class="secondary" data-chart-index="Nifty 50">Nifty 50</button>
       <button type="button" class="secondary" data-chart-index="Bank Nifty">Bank Nifty</button>
@@ -51,10 +56,35 @@
       <p>Both need at least 1.5× the previous 20 bars’ average volume and 50 bars of price history. Only the first bar of each consecutive qualifying run gets an arrow. The latest week or month waits for the next period before receiving a marker.</p>
       <p>These are historical observations. A move can reverse even when all three conditions agree. The thresholds are NEX research settings and have no established predictive accuracy.</p>
     </div>
-    <p id="chart-status" class="chart-status" role="status">Enter a symbol to view available daily reports.</p>
-    <ul class="chart-legend" aria-label="Chart legend"><li class="positive">↑ Up or flat session</li><li class="negative">↓ Down session</li><li id="chart-map-status" hidden></li></ul>
+  </section>
+  <section class="table-panel chart-view" aria-label="Price history chart">
+    <div class="chart-view-heading">
+      <div id="chart-ranges" class="chart-ranges" hidden>
+        <div class="chart-segments" role="group" aria-label="Chart date range">
+          <button type="button" data-chart-range="day" aria-pressed="false" aria-label="1 trading day">1D</button>
+          <button type="button" data-chart-range="week" aria-pressed="false" aria-label="1 week">1W</button>
+          <button type="button" data-chart-range="1" aria-pressed="false" aria-label="1 month">1M</button>
+          <button type="button" data-chart-range="6" aria-pressed="false" aria-label="6 months">6M</button>
+          <button type="button" data-chart-range="12" aria-pressed="false" aria-label="1 year">1Y</button>
+          <button type="button" data-chart-range="36" aria-pressed="false" aria-label="3 years">3Y</button>
+          <button type="button" data-chart-range="60" aria-pressed="false" aria-label="5 years">5Y</button>
+          <button type="button" data-chart-range="max" aria-pressed="false" aria-label="All available history">Max</button>
+        </div>
+        <output id="chart-range-return" class="chart-range-return" aria-live="polite"></output>
+      </div>
+      <div class="chart-view-actions">
+        <button type="button" id="chart-reset" class="secondary">Reset view</button>
+        <button id="chart-fullscreen-toggle" class="secondary" type="button" aria-pressed="false" aria-controls="price-chart-panel">Fullscreen</button>
+      </div>
+    </div>
+    <div class="chart-toolbar">
+      <p id="chart-status" role="status">Enter a symbol to view available daily reports.</p>
+      <ul class="chart-legend" aria-label="Chart legend"><li class="positive">↑ Up or flat session</li><li class="negative">↓ Down session</li><li id="chart-map-status" hidden></li></ul>
+    </div>
     <div id="chart-readout" hidden></div>
     <div id="chart-canvas"></div>
     <p class="chart-status">Charts by <a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView</a> · Lightweight Charts™</p>
   </section>
+  </div>
+  <dialog id="chart-fullscreen-dialog" aria-label="Price Chart fullscreen"></dialog>
 </section>

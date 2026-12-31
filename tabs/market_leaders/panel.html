@@ -22,7 +22,7 @@
   <p id="stock-search-status" role="status" aria-live="polite"></p>
   <div id="stock-search-results"></div>
 </section>
-<nav class="tabs" aria-label="Market views"><button class="active" data-view="gainers">Top gainers</button><button data-view="highs">52-week highs</button><button data-view="capitalization">Market Capitalization</button></nav>
+<nav class="tabs" aria-label="Market views"><button class="active" data-view="gainers">Top gainers</button><button data-view="highs">52-week highs</button><button data-view="capitalization">Market Capitalization</button><button data-view="flows">FII &amp; DII flows</button></nav>
 <section id="cap-panel" class="table-panel" aria-labelledby="cap-title" hidden>
   <div class="table-heading">
     <div>
@@ -58,6 +58,32 @@
     <div><button class="secondary" id="cap-prev" disabled>Previous</button> <button class="secondary" id="cap-next" disabled>Next</button></div>
   </div>
 </section>
+  <section id="market-flows-panel" class="table-panel market-flows" aria-labelledby="market-flows-title" hidden>
+    <div class="table-heading">
+      <div class="section-heading-info">
+        <h2 id="market-flows-title">FII &amp; DII flows</h2>
+        <button type="button" class="secondary info-trigger" aria-label="About institutional flows" popovertarget="market-flows-help">i</button>
+      </div>
+      <div class="market-flow-controls">
+        <label>Period<select id="market-flow-period"><option value="30">30 days</option><option value="90" selected>90 days</option><option value="365">1 year</option><option value="0">All history</option></select></label>
+        <label>View<select id="market-flow-view"><option value="daily">Daily net</option><option value="cumulative">Cumulative net</option></select></label>
+        <label class="market-flow-average" id="market-flow-average-option" hidden><input id="market-flow-average" type="checkbox"> Show FII/DII average</label>
+      </div>
+    </div>
+    <div id="market-flows-help" class="info-popover" popover role="dialog" aria-labelledby="market-flows-help-title">
+      <div class="info-popover-heading"><h2 id="market-flows-help-title">About institutional flows</h2><button type="button" class="secondary info-trigger" aria-label="Close information" popovertarget="market-flows-help" popovertargetaction="hide" autofocus>&times;</button></div>
+      <p>Provisional end-of-day cash market activity across NSE, BSE and MSEI. Net flow is buying less selling in ₹ crore. Cumulative net adds the recorded sessions in the selected period. Missing reports do not contribute a value.</p>
+      <p>In the cumulative view, Show FII/DII average draws one dashed line. At each session, it adds the two cumulative net values and divides by two.</p>
+      <p>NEX checks for the latest report in the background and fills gaps from the historical archive. Direct NSE figures take priority when sources overlap.</p>
+    </div>
+    <div class="market-flow-body">
+      <p id="market-flow-status" role="status">Waiting for institutional data.</p>
+      <div id="market-flow-summary"></div>
+      <div id="market-flow-chart" aria-label="Daily or cumulative FII and DII net flows in crore rupees" hidden></div>
+      <p id="market-flow-reading" hidden></p>
+      <p class="market-flow-sources"><a href="https://www.nseindia.com/reports/fii-dii" target="_blank" rel="noopener">NSE latest report</a> · <a href="https://chartmine.ai/open-data/" target="_blank" rel="noopener">History from NSE, compiled by ChartMine</a></p>
+    </div>
+  </section>
 <div id="market-leader-results">
 <article class="market-momentum" aria-labelledby="market-momentum-heading">
   <h2 id="market-momentum-heading">NEX Momentum · Top performers</h2>
