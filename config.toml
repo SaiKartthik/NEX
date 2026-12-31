@@ -114,6 +114,26 @@ delivery_history_sessions = 7
 "Metals & Mining" = "Nifty Metal"
 "Realty" = "Nifty Realty"
 
+[stock_show.validation]
+# Require current data, a minimum score, evidence coverage and daily traded value for signal tiles.
+# After this IST time, hold the tiles until the scheduled end-of-day report is saved.
+report_due = 16:30:00
+minimum_signal_score = 65
+minimum_signal_coverage = 75
+minimum_turnover_rupees = 10000000
+# Count only signals in the final chronological segment before assigning an evidence grade.
+minimum_holdout_signals = 30
+# Reprice the same observed outcomes at this multiple of modeled trading costs.
+cost_stress_multiplier = 2.0
+
+[stock_show.market_conditions]
+# Label the 20-session Nifty trend when its absolute return reaches this percentage.
+trend_threshold_percent = 2.0
+# Compare realized volatility with the median of its previous 60 readings.
+volatility_multiplier = 1.25
+# Skip sectors with too few classified securities that have reported daily moves.
+minimum_sector_stocks = 10
+
 [stock_show.portfolio]
 # Browser-local paper trading limits in rupees. No orders are sent.
 capital = 50000

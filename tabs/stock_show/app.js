@@ -60,7 +60,7 @@
       }
     }
     scroll.append(data);
-    addTableFilters(data, filterTypes);
+    if (filterTypes) addTableFilters(data, filterTypes);
     return scroll;
   }
   async function get(url, signal) {
@@ -116,13 +116,47 @@
   }
   const columnKeys = ['columnSymbol', 'columnCompany', 'columnPrice', 'minDayChange',
     'columnVolume', 'columnScore', 'columnStrategy', 'columnReward'];
+  function renderMarketConditions(result) {
+    const market = result.marketContext;
+    const panel = el('market-conditions');
+    panel.hidden = !market;
+    if (!market) return;
+    const stale = result.signalFreshness?.current === false;
+    status(el('market-context'), 'NSE close ' + day(result.asOf) +
+      (stale ? ' · Waiting for a newer NSE report' : ''), stale);
+    const volatilityLabel = market.elevatedVolatility == null ? 'Baseline unavailable'
+      : market.elevatedVolatility ? 'Elevated' : 'Below elevated threshold';
+    const levelPercent = value => Number.isFinite(value) ? num(value) + '%' : 'Unavailable';
+    el('market-readings').replaceChildren(grid([
+      ['Nifty 50 close', num(market.niftyClose) + ' · ' + pct(market.niftyDay)],
+      ['20-session trend', (market.trend || 'Unavailable') + ' · ' + pct(market.nifty20)],
+      ['Realized volatility', levelPercent(market.realizedVolatility) + ' · ' + volatilityLabel],
+      ['NSE EQ breadth', units(market.advances) + ' up / ' + units(market.declines) + ' down / ' +
+        units(market.flat) + ' flat · ' + levelPercent(market.advanceShare) + ' advanced']
+    ]));
+    el('market-method').textContent = 'The Nifty trend uses a ' + market.trendThreshold +
+      '% move over 20 sessions in either direction. Elevated volatility means the latest 20-session annualized ' +
+      'reading is at least ' + market.volatilityMultiplier + '× the median of the previous 60 readings. ' +
+      'A sector needs at least ' + market.sectorMinimum + ' stocks with reported moves to appear.';
+    el('sector-breadth').hidden = !market.sectors.length;
+    el('sector-breadth-rows').replaceChildren(table(['Sector', 'Advances', 'Declines', 'Stocks', 'Advance share'],
+      market.sectors.map(row => [row.name, units(row.advances), units(row.declines), units(row.total),
+        levelPercent(row.advanceShare)]), ['text', 'min', 'min', 'min', 'min']));
+  }
+
   function renderSignals(result) {
+    const freshness = result.signalFreshness;
+    renderMarketConditions(result);
     for (const direction of ['long', 'short']) {
       const tile = el(direction + '-signal');
       if (!tile || !result.signals) continue;
       const signal = result.signals[direction];
       if (!signal) {
-        tile.replaceChildren(node('p', result.asOf
+        tile.replaceChildren(node('p', result.asOf && freshness?.current === false
+          ? 'Signal paused. Waiting for the NSE close for ' + day(freshness.expectedSession) + '.'
+          : result.asOf && result.scoreCapsAvailable === false
+            ? 'Waiting for the NSE market-cap report.'
+          : result.asOf
           ? 'No qualifying setup · NSE close ' + day(result.asOf)
           : 'No indexed NSE session available.'));
         continue;
@@ -134,6 +168,8 @@
         node('p', signal.name),
         node('p', signal.points + '/100 · ' + signal.coverage + '% evidence · ' + cash(signal.price)),
         node('p', signal.reason),
+        node('p', (direction === 'long' ? 'Watch above ' : 'Watch below ') + cash(signal.trigger) +
+          ' · Invalidation ' + cash(signal.invalidation)),
         node('p', 'NSE close ' + day(signal.day) + (direction === 'short' ? ' · Intraday confirmation required' : '')),
         button);
     }
@@ -189,7 +225,7 @@
         row.insertCell().append(button);
         for (const value of [stock.name + ' · ' + (stock.sector || 'Unclassified'), cash(stock.price), pct(stock.change),
           units(stock.volume) + ' / ' + num(stock.relativeVolume),
-          `${stock.score.points}/100 · ${stock.score.coverage}% coverage`,
+          stock.score ? `${stock.score.points}/100 · ${stock.score.coverage}% coverage` : '—',
           stock.strategies.join(', ') || 'No setup', num(stock.riskReward)]) row.insertCell().textContent = value;
         if (el('table')) {
           row.setAttribute('role', 'row');
@@ -210,6 +246,10 @@
       if (error.name !== 'AbortError' && scanRequest === request) {
         el('status').hidden = false;
         status(el('status'), error.message, true);
+        el('market-conditions').hidden = true;
+        for (const side of ['long', 'short']) {
+          el(side + '-signal').replaceChildren(node('p', 'Signal paused until the market scan succeeds.'));
+        }
       }
     } finally {
       waiting = false;
@@ -397,7 +437,9 @@
           ['Setups', stock.strategies.join(', ') || 'None']]),
         node('p', stock.adjustmentsApplied ? `${stock.adjustmentsApplied} supplied adjustments applied to indicator history. Displayed quotes are exchange prices.` :
           'Indicators use raw prices for this stock. Adjusted history is unavailable.'),
-        scoreViews(data, direction), planSection(stock, data.context), catalysts(data.events, data.context));
+        ...(stock.score ? [scoreViews(data, direction), scoreHistory(data.scoreHistory || [])]
+          : [node('p', data.scoreUnavailable)]),
+        planSection(stock, data.context), catalysts(data.events, data.context));
       if (stock.missingRecentCandles) title.after(node('p', stock.missingRecentCandles +
         ' expected sessions have no saved candle for this stock in the last 30 calendar days.', 'risk-label'));
       if (stock.abnormal) title.after(node('p', 'Check the source report for an abnormal price, prior-close difference, or volume move.', 'risk-label'));
@@ -411,6 +453,29 @@
     } catch (error) {
       if (error.name !== 'AbortError' && detailRequest === request) target.replaceChildren(node('p', error.message, 'risk-label'));
     }
+  }
+  function scoreHistory(rows) {
+    const section = node('section', null, 'show-block');
+    const {trigger, popover} = scoreHelp('show-score-history-help', 'Score history',
+      node('p', 'NEX saves the first score and evidence coverage it observes for each session. Compare the score with the same day’s close.'),
+      node('p', 'Score building and Score weakening require an eight-point move with the close changing by at most 1%, using the same rules and available evidence. A dash means the comparison is unavailable.'),
+      node('p', 'NEX also flags when the score moved by eight points and the close moved by more than 1% in the same direction. The daily data shows that they moved together, without revealing which moved first within the session.'),
+      node('p', 'Later moves use raw closes one and five saved sessions after the score date. They appear only for scores saved before the next session’s regular open. These moves exclude costs and can include corporate actions.'));
+    const heading = node('div', null, 'section-heading-info');
+    heading.append(node('h3', 'Score history'), trigger);
+    section.append(heading, popover);
+    if (!rows.length) {
+      section.append(node('p', 'Daily scores will appear after the background worker records this stock.'));
+      return section;
+    }
+    section.append(table(['Session', 'Score', 'Coverage %', 'Score change', 'Close move', 'Observation',
+      'Next close', '5-session close', 'Recorded (IST)'], rows.map(row => [
+      day(row.day), units(row.points), units(row.coverage),
+      row.scoreChange == null ? '—' : (row.scoreChange > 0 ? '+' : '') + row.scoreChange,
+      pct(row.priceChange), row.movement || '—', pct(row.forward['1']), pct(row.forward['5']),
+      formatIstTimestamp(row.recorded_at)
+    ]), ['text', 'min', 'min', 'min', 'min', 'text', 'min', 'min', 'text']));
+    return section;
   }
   function catalysts(events, context) {
     const section = node('section', null, 'show-block');
@@ -609,6 +674,29 @@
     } else {
       target.append(node('p', costDescription));
     }
+    const quality = data.predictionQuality;
+    if (quality) {
+      target.append(node('h3', 'Prediction quality'),
+        node('p', 'Holdout after ' + day(data.splitDate) + ' · Next-session direction after modeled costs · ' +
+          quality.minimumSignals + ' signals required per side · ' + quality.skippedWindows + ' unusable windows'),
+        table(['Side', 'Evidence grade', 'Signals / eligible', 'Profitable', 'Avg. net move', 'Baseline', 'Edge (pp)',
+          'Net at ' + quality.costStressMultiplier + '× costs'],
+          ['long', 'short'].map(side => {
+            const row = quality[side];
+            return [side === 'long' ? 'Long' : 'Short', row.rating, units(row.signals) + ' / ' +
+              units(row.eligibleSessions), pct(row.winRate), pct(row.averageNetReturn),
+              pct(row.baselineNetReturn), num(row.excessReturn), pct(row.stressedNetReturn)];
+          })));
+      if (quality.byRegime.length) {
+        const breakdown = node('details', null, 'show-regime-results');
+        breakdown.append(node('summary', 'Performance by market regime'),
+          table(['Nifty regime', 'Side', 'Signals / eligible', 'Avg. net move', 'Baseline', 'Evidence grade'],
+            quality.byRegime.map(row => [row.regime, row.side === 'long' ? 'Long' : 'Short',
+              units(row.signals) + ' / ' + units(row.eligibleSessions), pct(row.averageNetReturn),
+              pct(row.baselineNetReturn), row.rating])));
+        target.append(breakdown);
+      }
+    }
     const segments = [['Development through ' + day(data.splitDate), data.development],
       ['Out-of-sample after ' + day(data.splitDate), data.holdout],
       ...Object.entries(data.byBand), ...Object.entries(data.byStrategy),
@@ -669,143 +757,9 @@
     form.start.placeholder = market ? 'Last 90 calendar days' : 'Last 5 years';
   });
 
-  const flowHost = el('flow-chart');
-  const flowReading = el('flow-reading');
-  const flowAverage = el('flow-average');
-  const flowAmount = new Intl.NumberFormat('en-IN', {maximumFractionDigits: 2, signDisplay: 'exceptZero'});
-  const flowGroups = [
-    {key: 'fii', name: 'FII / FPI', color: '--ema-20'},
-    {key: 'dii', name: 'DII', color: '--ema-50'}
-  ];
-  let flowData, flowChart, flowPending = false;
-  let flowSeries = [];
-  let flowAverageSeries;
-  let plottedFlows = new Map();
-
-  function showFlowReading(date) {
-    const row = plottedFlows.get(date) || Array.from(plottedFlows.values()).at(-1);
-    if (!row) return;
-    const source = row.source === 'nse' ? 'NSE' : 'NSE, compiled by ChartMine';
-    const figures = flowGroups.map(({key, name}) =>
-      `${name} ${flowAmount.format(row[key])} cr net (session buy ${num(row[key + '_buy'])}, sell ${num(row[key + '_sell'])})`);
-    if (flowAverageSeries) figures.push(`FII/DII average ${flowAmount.format(row.average)} cr`);
-    flowReading.textContent = [day(row.date), ...figures, source].join(' · ');
-  }
-
-  function applyFlowTheme() {
-    if (!flowChart) return;
-    flowChart.applyOptions(chartThemeOptions());
-    flowGroups.forEach(({color}, index) => flowSeries[index].applyOptions({color: chartColor(color)}));
-    flowAverageSeries?.applyOptions({color: chartColor('--text-muted')});
-  }
-
-  function drawFlowAverage() {
-    if (!flowChart) return;
-    if (flowAverage?.checked && el('flow-view').value === 'cumulative' && plottedFlows.size) {
-      flowAverageSeries ??= flowChart.addSeries(LightweightCharts.LineSeries, {
-        title: 'FII/DII avg',
-        color: chartColor('--text-muted'),
-        lineWidth: 2,
-        lineStyle: LightweightCharts.LineStyle.Dashed,
-        priceLineVisible: false,
-        lastValueVisible: false
-      });
-      flowAverageSeries.setData(Array.from(plottedFlows.values(), row => ({time: row.date, value: row.average})));
-    } else if (flowAverageSeries) {
-      flowChart.removeSeries(flowAverageSeries);
-      flowAverageSeries = undefined;
-    }
-  }
-
-  async function drawFlows() {
-    const cumulative = el('flow-view').value === 'cumulative';
-    if (flowAverage) el('flow-average-option').hidden = !cumulative;
-    if (!flowData?.rows.length || root.hidden) return;
-    const {rows, asOf} = flowData;
-    const latest = rows.at(-1);
-    const days = Number(el('flow-period').value);
-    const cutoff = new Date(asOf + 'T00:00:00Z');
-    cutoff.setUTCDate(cutoff.getUTCDate() - days + 1);
-    const start = cutoff.toISOString().slice(0, 10);
-    const selected = days ? rows.filter(row => row.date >= start) : rows;
-    const cards = flowGroups.flatMap(({key, name}) => [
-      [name + ' net · latest', flowAmount.format(latest[key + '_net']) + ' cr'],
-      [name + ' net · selected period', flowAmount.format(selected.reduce((total, row) => total + row[key + '_net'], 0)) + ' cr']
-    ]);
-    el('flow-summary').replaceChildren(grid(cards));
-    try {
-      await loadChartLibrary();
-      if (root.hidden) return;
-      flowHost.hidden = false;
-      flowReading.hidden = false;
-      if (!flowChart) {
-        flowChart = LightweightCharts.createChart(flowHost, {
-          ...chartThemeOptions(), autoSize: true,
-          handleScroll: {mouseWheel: false, vertTouchDrag: false},
-          handleScale: {mouseWheel: false}
-        });
-        flowSeries = flowGroups.map(({name, color}) => flowChart.addSeries(LightweightCharts.LineSeries, {
-          title: name, color: chartColor(color), lineWidth: 2, priceLineVisible: false,
-          lastValueVisible: false, pointMarkersVisible: true, pointMarkersRadius: 2
-        }));
-        flowSeries[0].createPriceLine({price: 0, color: chartColor('--text-muted'), lineWidth: 1,
-          axisLabelVisible: false});
-        flowChart.subscribeCrosshairMove(event => showFlowReading(event.time));
-      }
-      const totals = {fii: 0, dii: 0};
-      plottedFlows = new Map(selected.map(row => {
-        const point = {...row};
-        for (const {key} of flowGroups) {
-          totals[key] += row[key + '_net'];
-          point[key] = cumulative ? totals[key] : row[key + '_net'];
-        }
-        point.average = (point.fii + point.dii) / 2;
-        return [row.date, point];
-      }));
-      flowGroups.forEach(({key}, index) => {
-        flowSeries[index].setData(Array.from(plottedFlows.values(), row => ({time: row.date, value: row[key]})));
-      });
-      drawFlowAverage();
-      flowChart.timeScale().fitContent();
-      showFlowReading(asOf);
-      const awaiting = flowData.tradingDay && asOf < flowData.today ? ' · Today’s report is not yet saved' : '';
-      const checked = flowData.updates.nse ? ' · NSE checked ' + formatDateText(flowData.updates.nse) : '';
-      status(el('flow-status'), `Through ${day(asOf)} · ${selected.length} recorded sessions · ₹ crore · Provisional${awaiting}${checked}`);
-    } catch (error) {
-      status(el('flow-status'), error.message, true);
-    }
-  }
-
-  async function loadFlows() {
-    if (root.hidden || flowPending || !flowHost) return;
-    flowPending = true;
-    try {
-      const next = await get(endpoint + '/flows');
-      const changed = !flowData || JSON.stringify(next) !== JSON.stringify(flowData);
-      flowData = next;
-      if (!next.rows.length) {
-        status(el('flow-status'), 'No institutional sessions saved yet. NEX checks its data sources in the background.');
-      } else if (changed || !flowChart) {
-        await drawFlows();
-      }
-    } catch (error) {
-      status(el('flow-status'), error.message, true);
-    } finally {
-      flowPending = false;
-    }
-  }
-  el('flow-period')?.addEventListener('change', drawFlows);
-  el('flow-view')?.addEventListener('change', drawFlows);
-  flowAverage?.addEventListener('change', () => {
-    drawFlowAverage();
-    showFlowReading(flowData?.asOf);
-  });
-  window.addEventListener('nex-theme-change', applyFlowTheme);
-  setInterval(loadFlows, 30000);
 
   function open() {
     if (root.hidden) return;
-    loadFlows();
     const symbol = stockSymbolFromHash('stock-show');
     if (symbol) {
       const filter = el('filter');

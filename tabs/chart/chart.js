@@ -12,6 +12,11 @@ let chartPeriod;
 let chartIsIndex = false;
 let chartReadoutIndex;
 let chartCandles = [];
+let chartRanges = {};
+const defaultChartRange = '12';
+const defaultChartTimeframe = 'day';
+let selectedChartRange = defaultChartRange;
+let chartSymbol;
 let chartRequest = 0;
 let chartLibrary;
 const chartCanvas = document.getElementById('chart-canvas');
@@ -21,6 +26,46 @@ const chartStudy = document.getElementById('chart-study');
 const chartMap = document.getElementById('chart-map');
 const chartMapStatus = document.getElementById('chart-map-status');
 const chartReadout = document.getElementById('chart-readout');
+const chartRangeBar = document.getElementById('chart-ranges');
+const chartRangeReturn = document.getElementById('chart-range-return');
+const chartRangeButtons = [...chartRangeBar.querySelectorAll('[data-chart-range]')];
+const chartPanel = document.getElementById('price-chart-panel');
+const fullscreenButton = document.getElementById('chart-fullscreen-toggle');
+const fullscreenDialog = document.getElementById('chart-fullscreen-dialog');
+
+function updateChartFullscreenButton() {
+  const open = document.fullscreenElement === chartPanel || fullscreenDialog.open;
+  fullscreenButton.textContent = open ? 'Exit fullscreen' : 'Fullscreen';
+  fullscreenButton.setAttribute('aria-pressed', String(open));
+}
+
+fullscreenButton.addEventListener('click', async () => {
+  if (document.fullscreenElement === chartPanel) {
+    await document.exitFullscreen();
+  } else if (fullscreenDialog.open) {
+    fullscreenDialog.close();
+  } else {
+    if (chartPanel.requestFullscreen) {
+      try {
+        await chartPanel.requestFullscreen();
+        return;
+      } catch {
+        // Browsers that deny native fullscreen can still open a viewport-sized dialog.
+      }
+    }
+    fullscreenDialog.showModal();
+    fullscreenDialog.append(chartPanel);
+    updateChartFullscreenButton();
+    fullscreenButton.focus({preventScroll: true});
+  }
+});
+
+document.addEventListener('fullscreenchange', updateChartFullscreenButton);
+fullscreenDialog.addEventListener('close', () => {
+  fullscreenDialog.before(chartPanel);
+  updateChartFullscreenButton();
+  fullscreenButton.focus({preventScroll: true});
+});
 
 function loadChartLibrary() {
   if (window.LightweightCharts) return Promise.resolve();
@@ -83,11 +128,11 @@ function updateVolume() {
   })));
 }
 
-async function loadChart(symbol) {
+async function loadChart(symbol, timeframe = defaultChartTimeframe) {
+  chartSymbol = symbol;
   const requestId = ++chartRequest;
-  const timeframe = document.getElementById('chart-timeframe').value;
   chartStatus.textContent = `Loading NSE candles for ${symbol}…`;
-  chartCanvas.hidden = chartMapStatus.hidden = chartReadout.hidden = true;
+  chartCanvas.hidden = chartMapStatus.hidden = chartReadout.hidden = chartRangeBar.hidden = true;
   try {
     const query = new URLSearchParams({symbol, timeframe});
     const [response] = await Promise.all([fetch('/api/chart?' + query), loadChartLibrary(),
@@ -97,6 +142,7 @@ async function loadChart(symbol) {
     if (!response.ok) throw Error(data.error || 'Chart data unavailable.');
     chartCanvas.hidden = false;
     if (!chartInstance) {
+      const theme = chartThemeOptions();
       chartInstance = LightweightCharts.createChart(chartCanvas, {
         autoSize: true,
         // The wheel zooms at the pointer. Drag the plot to pan across sessions.
@@ -107,7 +153,8 @@ async function loadChart(symbol) {
           axisPressedMouseMove: {time: true, price: true},
           axisDoubleClickReset: {time: true, price: true}
         },
-        ...chartThemeOptions()
+        ...theme,
+        timeScale: {...theme.timeScale, minBarSpacing: 0.1}
       });
       candleSeries = chartInstance.addSeries(LightweightCharts.CandlestickSeries, candleColors());
       volumeSeries = chartInstance.addSeries(LightweightCharts.HistogramSeries, {priceScaleId: ''});
@@ -119,6 +166,7 @@ async function loadChart(symbol) {
       });
     }
     chartCandles = data.candles;
+    chartRanges = data.ranges || {};
     chartPeriod = timeframe;
     chartIsIndex = Boolean(data.isIndex);
     chartBreakouts = data.breakouts || [];
@@ -132,7 +180,7 @@ async function loadChart(symbol) {
     candleSeries.setData(chartCandles);
     updateVolume();
     drawStudies();
-    if (data.candles.length) resetChartView();
+    if (data.candles.length) resetChartView(selectedChartRange);
     chartStatus.textContent = data.candles.length
       ? `${data.label || symbol} · ${data.candles.length} ${timeframe} candles · ${timeframe === 'day' ? 'Latest session' : 'Latest provisional bar starts'} ${formatDateText(data.candles.at(-1).time)} · ${data.source || 'NSE end-of-day data'}${data.stale ? ' · Showing saved data because refresh failed' : ''}`
       : 'No saved price history for this symbol yet. Check the spelling or try again after the background history check.';
@@ -304,36 +352,84 @@ chartMap.addEventListener('click', () => {
   chartMap.setAttribute('aria-pressed', String(chartMap.getAttribute('aria-pressed') !== 'true'));
   changeChartStudies();
 });
+
+function openChart(symbol) {
+  if (!symbol) return;
+  selectedChartRange = defaultChartRange;
+  document.getElementById('chart-symbol').value = symbol;
+  loadChart(symbol);
+}
+
 document.getElementById('chart-form').addEventListener('submit', event => {
   event.preventDefault();
-  loadChart(document.getElementById('chart-symbol').value.trim().toUpperCase());
+  openChart(document.getElementById('chart-symbol').value.trim().toUpperCase());
 });
-document.getElementById('chart-timeframe').addEventListener('change', () => {
-  const symbol = document.getElementById('chart-symbol').value.trim().toUpperCase();
-  if (symbol) loadChart(symbol);
-});
-function resetChartView() {
+function showChartRange(key) {
+  const range = chartRanges[key] ? key : 'max';
+  const summary = chartRanges[range];
+  chartRangeBar.hidden = !summary;
+  for (const button of chartRangeButtons) {
+    const value = button.dataset.chartRange;
+    button.disabled = !chartRanges[value];
+    button.title = button.disabled ? 'Saved history does not cover this period' : '';
+    button.setAttribute('aria-pressed', String(Boolean(summary) && value === range));
+  }
+  selectedChartRange = range;
+  const timeScale = chartInstance.timeScale();
+  if (!summary || range === 'max') {
+    timeScale.fitContent();
+  } else {
+    // The one-session return uses the previous close, while the plot starts at today's candle.
+    const startDate = range === 'day' ? summary.to : summary.from;
+    const start = chartCandles.findLastIndex(bar => bar.time <= startDate);
+    timeScale.setVisibleLogicalRange({from: Math.max(0, start) - 0.5, to: chartCandles.length});
+  }
+  if (!summary) return;
+  const amount = document.createElement('strong');
+  const percentage = new Intl.NumberFormat('en-IN', {style: 'percent', maximumFractionDigits: 2, signDisplay: 'exceptZero'});
+  amount.textContent = percentage.format(summary.change / 100);
+  if (summary.change) amount.className = summary.change > 0 ? 'positive' : 'negative';
+  const dates = `${formatDateText(summary.from)} to ${formatDateText(summary.to)}`;
+  chartRangeReturn.replaceChildren(amount, dates);
+  chartRangeReturn.title = 'Unadjusted price change between saved closing prices';
+}
+
+function resetChartView(range = selectedChartRange) {
   if (!chartInstance) return;
   candleSeries.priceScale().applyOptions({autoScale: true});
   chartLayers.find(layer => layer.pane === 1 && layer.series)?.series.priceScale().applyOptions({autoScale: true});
-  chartInstance.timeScale().fitContent();
+  showChartRange(range);
 }
 
-document.getElementById('chart-reset').addEventListener('click', resetChartView);
-for (const button of document.querySelectorAll('[data-chart-index]')) {
+document.getElementById('chart-reset').addEventListener('click', () => resetChartView());
+for (const button of chartRangeButtons) {
   button.addEventListener('click', () => {
-    const symbol = button.dataset.chartIndex;
-    document.getElementById('chart-symbol').value = symbol;
-    loadChart(symbol);
+    const range = button.dataset.chartRange;
+    const timeframe = range === 'max' ? 'month' : ['36', '60'].includes(range) ? 'week' : defaultChartTimeframe;
+    if (timeframe === chartPeriod) {
+      showChartRange(range);
+    } else {
+      selectedChartRange = range;
+      loadChart(chartSymbol, timeframe);
+    }
   });
 }
+for (const button of document.querySelectorAll('[data-chart-index]')) {
+  button.addEventListener('click', () => openChart(button.dataset.chartIndex));
+}
 window.addEventListener('hashchange', () => {
+  if (location.hash === '#chart') {
+    if (chartPeriod === defaultChartTimeframe && !chartCanvas.hidden) {
+      resetChartView(defaultChartRange);
+    } else {
+      openChart(chartSymbol);
+    }
+    return;
+  }
   const match = location.hash.match(/^#chart\/([A-Za-z0-9&.%-]+)$/);
   if (!match) return;
   try {
-    const symbol = decodeURIComponent(match[1]);
-    document.getElementById('chart-symbol').value = symbol;
-    loadChart(symbol);
+    openChart(decodeURIComponent(match[1]));
   } catch (_) { chartStatus.textContent = 'Invalid stock symbol.'; }
 });
 if (location.hash.startsWith('#chart/')) window.dispatchEvent(new Event('hashchange'));

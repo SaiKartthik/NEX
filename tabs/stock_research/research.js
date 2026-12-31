@@ -12,6 +12,9 @@ function rLink(label,url){const a=document.createElement('a');a.textContent=labe
 function renderResearch(data){
   researchData=data;rEl('research-content').hidden=false;
   rEl('research-name').textContent=data.name;
+  rEl('research-company-about-title').textContent='About '+data.name;
+  rEl('research-company-about-text').textContent=data.about||'The company profile is unavailable in this research snapshot.';
+  rEl('research-company-about-source').href=data.source;
   rEl('research-chart-link').href='#chart/'+encodeURIComponent(data.symbol);
   rEl('research-news-link').href='#sector-news/'+encodeURIComponent(data.symbol);
   const fetched=formatIstTimestamp(data.fetchedAt);
@@ -71,6 +74,7 @@ function renderResearch(data){
   }
 }
 async function loadResearch(symbol,refresh=false){
+  rEl('research-company-about').hidePopover();
   const trigger = rEl('research-status-trigger');
   if (trigger) {
     rEl('research-status-details').hidePopover();

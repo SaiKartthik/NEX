@@ -36,6 +36,30 @@ class ResearchTests(unittest.TestCase):
         self.assertEqual(data['calls'][0]['period'], 'Nov 2026')
         self.assertEqual(data['score']['components'][-1]['value'], .5)
         self.assertEqual(data['financialBasis'], 'Consolidated')
+        self.assertIsNone(data['about'])
+
+    def test_about_preserves_full_paragraphs_without_citation_markers(self):
+        intro = 'Example makes beverages.'
+        details = ' '.join(['It sells drinks in India.'] * 20)
+        about = ('<div class="company-profile"><div class="about"><p>'
+                 f'{intro}<sup>[1]</sup></p><p>{details}</p></div>'
+                 '<div class="commentary">Additional details.</div></div>')
+        data = research.parse_page(HTML.replace('<div id="top">', '<div id="top">' + about), 'source', 'EXAMPLE')
+        self.assertEqual(data['about'], intro + '\n\n' + details)
+
+    def test_fresh_excerpt_cache_is_refreshed_for_full_about(self):
+        profile = '<div class="company-profile"><div class="about"><p>Makes beverages.</p></div></div>'
+        page = HTML.replace('<div id="top">', '<div id="top">' + profile)
+        with tempfile.TemporaryDirectory() as folder, patch.object(research, 'DATA', Path(folder)), \
+                patch.object(research, 'fetch_html', return_value=page) as fetch:
+            path = Path(folder) / 'VBL.json'
+            path.write_text(json.dumps({'symbol': 'VBL', 'companyId': '1', 'description': 'Old excerpt'}))
+            data = research.research('VBL')
+            self.assertEqual(data['about'], 'Makes beverages.')
+            self.assertFalse(data['cached'])
+            fetch.reset_mock()
+            self.assertEqual(research.research('VBL')['about'], 'Makes beverages.')
+            fetch.assert_not_called()
 
     def test_no_score_from_missing_data_or_for_banks(self):
         self.assertIsNone(research.analytics_score(None,None,None,None,None)['value'])

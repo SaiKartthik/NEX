@@ -77,6 +77,10 @@ function renderMomentum() {
 }
 
 function render() {
+  if (view === 'flows') {
+    $('refresh').disabled = false;
+    return;
+  }
   if (view === 'capitalization') {
     $('refresh').disabled = Boolean(capRequest);
     return;
@@ -130,10 +134,9 @@ async function load() {
 document.querySelectorAll('[data-view]').forEach(button => button.addEventListener('click', () => {
   view = button.dataset.view;
   document.querySelectorAll('[data-view]').forEach(b => b.classList.toggle('active', b === button));
-  if ($('cap-panel')) {
-    $('market-leader-results').hidden = view === 'capitalization';
-    $('cap-panel').hidden = view !== 'capitalization';
-  }
+  $('market-leader-results').hidden = view !== 'gainers' && view !== 'highs';
+  $('cap-panel').hidden = view !== 'capitalization';
+  $('market-flows-panel').hidden = view !== 'flows';
   render();
   if (view === 'capitalization') loadComparison();
   if (view === 'highs' && !highsSnapshot) loadHighs();
@@ -350,6 +353,7 @@ async function loadComparison() {
 }
 
 $('refresh').addEventListener('click', () => {
+  if (view === 'flows') return;
   if (view === 'capitalization') loadComparison();
   load();
   loadHighs();
@@ -451,7 +455,7 @@ if (initialStock) {
 function openMarketStock() {
   const symbol = stockSymbolFromHash('market');
   if (!symbol) return;
-  if (view === 'capitalization') document.querySelector('[data-view="gainers"]').click();
+  if (view === 'capitalization' || view === 'flows') document.querySelector('[data-view="gainers"]').click();
   const filter = $('search');
   filter.value = symbol;
   if (snapshot || highsSnapshot) render();

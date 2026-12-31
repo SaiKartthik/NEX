@@ -44,6 +44,7 @@ ASSETS = {
     '/service-worker.js': ('common/service-worker.js', JAVASCRIPT),
     '/manifest.webmanifest': ('common/manifest.webmanifest', 'application/manifest+json'),
     '/app.js': ('tabs/market_leaders/app.js', JAVASCRIPT),
+    '/market-flows.js': ('tabs/market_leaders/flows.js', JAVASCRIPT),
     '/market.css': ('tabs/market_leaders/style.css', CSS),
     '/opportunities.js': ('tabs/opportunities/opportunities.js', JAVASCRIPT),
     '/opportunities.css': ('tabs/opportunities/style.css', CSS),
@@ -178,7 +179,7 @@ class Handler(BaseHTTPRequestHandler):
         path = self.path.split('?')[0]
         if path in ('/robots.txt', '/sitemap.xml'):
             self.send_discovery(path)
-        elif path == '/api/stock-show/flows':
+        elif path in ('/api/market-flows', '/api/stock-show/flows'):
             from tabs.stock_show.flows import snapshot
             try:
                 self.send(200, snapshot())
@@ -251,7 +252,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.send(200, {'setupRequired': True,
                                 'message': 'News engine packages are missing. Install them with python -m pip install -r requirements.txt, then restart NEX.'})
         elif path == '/api/chart':
-            from tabs.chart.chart_data import aggregate, candles
+            from tabs.chart.chart_data import aggregate, candles, price_ranges
             from tabs.chart.index_data import index_history, index_key
             from tabs.chart.studies import chart_studies
             params = parse_qs(urlsplit(self.path).query)
@@ -265,12 +266,14 @@ class Handler(BaseHTTPRequestHandler):
                 source = 'NSE daily Bhavcopy'
                 if key:
                     label, daily, stale = index_history(key)
-                    rows = aggregate(daily, timeframe)
+                    daily = aggregate(daily, 'day')
                     source = 'NSE historical index data'
                 else:
-                    rows = candles(symbol, timeframe)
+                    daily = candles(symbol)
+                rows = daily if timeframe == 'day' else aggregate(daily, timeframe)
                 self.send(200, {'symbol': key or symbol, 'label': label, 'timeframe': timeframe,
                                 'candles': rows, **chart_studies(rows, timeframe),
+                                'ranges': price_ranges(daily),
                                 'source': source, 'isIndex': bool(key), 'stale': stale, 'delayed': True})
             except ValueError as error:
                 self.send(400, {'error': str(error)})
